@@ -2,7 +2,7 @@
   "rpc_url": "https://api.mainnet-beta.solana.com",
   "market_interval_sec": 120,
   "onchain_interval_sec": 900,
-  "summary_interval_hours": 0.45,
+  "summary_interval_hours": 0.07,
   "chart_interval_hours": 2,
   "alert_cooldown_min": 60,
   "big_trade_usd": 300,
