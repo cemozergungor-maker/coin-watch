@@ -35,7 +35,7 @@
     "whale_sell_pct": 30,
     "whale_min_supply_pct": 1.0,
     "exit_impact_warn_pct": 15,
-    "trailing_stop_pct": 25
+    "trailing_stop_pct": 0
   },
   "tokens": [
     {
@@ -71,7 +71,7 @@
             "sell_pct": 20
           }
         ],
-        "trailing_stop_pct": 25
+        "trailing_stop_pct": 0
       }
     }
   ],
