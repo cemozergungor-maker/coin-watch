@@ -1104,9 +1104,15 @@ def main():
     if tg.dry_run and not dry:
         log.error("TELEGRAM_BOT_TOKEN secret'i bulunamadi! Mesaj gonderilemez.")
 
+    max_minutes = 0.0
+    if "--max-minutes" in sys.argv:
+        max_minutes = fnum(sys.argv[sys.argv.index("--max-minutes") + 1])
+    started = time.time()
+
     manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
     state = load_state()
     while True:
+        t0 = time.time()
         try:
             run_once(cfg, state, tg, manual)
         except Exception as e:  # bir hata tum izlemeyi durdurmasin
@@ -1115,7 +1121,11 @@ def main():
         if once:
             break
         manual = False
-        time.sleep(cfg.get("market_interval_sec", 120))
+        interval = cfg.get("market_interval_sec", 120)
+        if max_minutes and time.time() - started + interval > max_minutes * 60:
+            log.info("Sure doldu (%s dk), cikiliyor. Sonraki calisma devralacak.", max_minutes)
+            break
+        time.sleep(max(5, interval - (time.time() - t0)))
 
 
 if __name__ == "__main__":

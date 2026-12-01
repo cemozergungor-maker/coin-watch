@@ -1,18 +1,22 @@
 name: coin-watch
 
+# Tek bir calisma ~5 saat 45 dk acik kalir ve kendi icinde 2 dakikada bir kontrol yapar.
+# Yeni bir calisma (zamanlanmis, elle veya push) eskisini durdurup devralir; durum kaydedilir.
 on:
   schedule:
-    - cron: "*/5 * * * *"   # Public depo: sinirsiz ucretsiz. GitHub yogunlukta birkac dk geciktirebilir.
-  workflow_dispatch:         # Telefondan elle calistirmak icin (her zaman rapor + grafik gonderir)
+    - cron: "7 * * * *"      # Saatte bir yedek tetik (GitHub gecikse de dongu devam eder)
+  workflow_dispatch:         # Elle calistir: hemen rapor + grafik gonderir
+  push:
+    branches: [main]
 
 concurrency:
   group: coin-watch
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 355
     env:
       TZ: Europe/Istanbul
     steps:
@@ -34,7 +38,7 @@ jobs:
       - name: Bagimliliklari kur
         run: pip install -r requirements.txt
 
-      - name: Kontrol et
+      - name: Izle (dongu)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -42,7 +46,7 @@ jobs:
           MY_TOKENS_XORA: ${{ secrets.MY_TOKENS_XORA }}
           MY_COST_XORA: ${{ secrets.MY_COST_XORA }}
           SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
-        run: python coin_watch.py --once
+        run: python -u coin_watch.py --max-minutes 345
 
       - name: Durumu kaydet
         if: always()
