@@ -1,0 +1,79 @@
+{
+  "rpc_url": "https://api.mainnet-beta.solana.com",
+  "market_interval_sec": 120,
+  "onchain_interval_sec": 900,
+  "summary_interval_hours": 0.45,
+  "chart_interval_hours": 2,
+  "alert_cooldown_min": 60,
+  "big_trade_usd": 300,
+  "dry_run": false,
+  "scanner": {
+    "enabled": true,
+    "interval_hours": 3,
+    "min_mc": 15000,
+    "max_mc": 100000,
+    "min_liq": 10000,
+    "min_liq_ratio": 0.15,
+    "min_age_hours": 2,
+    "min_traders_h1": 50,
+    "max_top10_pct": 30,
+    "min_holders": 150,
+    "max_rugcheck": 8,
+    "max_results": 5
+  },
+  "default_thresholds": {
+    "drop_5m_pct": 15,
+    "drop_1h_pct": 25,
+    "pump_5m_pct": 25,
+    "drawdown_from_peak_pct": 40,
+    "min_vol_1h_usd": 1000,
+    "min_vol_6h_usd": 10000,
+    "liq_drop_pct": 30,
+    "sell_pressure_ratio": 2.0,
+    "min_lp_locked_pct": 90,
+    "holder_drop_pct": 10,
+    "whale_sell_pct": 30,
+    "whale_min_supply_pct": 1.0,
+    "exit_impact_warn_pct": 15,
+    "trailing_stop_pct": 25
+  },
+  "tokens": [
+    {
+      "name": "XORA",
+      "mint": "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
+      "pool": "4dtWNYN7uvfBBvUs5LUDtoHyHMAQc9nZKUmBS64GyVju",
+      "thresholds": {
+        "mc_targets_up": [
+          45000,
+          50000,
+          62000,
+          80000,
+          100000
+        ],
+        "mc_levels_down": [
+          30000,
+          25000,
+          20000,
+          15000
+        ],
+        "mc_critical": 10000,
+        "take_profit_plan": [
+          {
+            "x": 2,
+            "sell_pct": 30
+          },
+          {
+            "x": 3,
+            "sell_pct": 30
+          },
+          {
+            "x": 5,
+            "sell_pct": 20
+          }
+        ],
+        "trailing_stop_pct": 25
+      }
+    }
+  ],
+  "_not": "Kisisel bilgiler (chat_id, cuzdan, maliyet) GitHub Secrets'ta: TELEGRAM_CHAT_ID, MY_WALLET, MY_COST_XORA. Buraya yazma, depo public."
+}

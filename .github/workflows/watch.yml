@@ -1,0 +1,52 @@
+name: coin-watch
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # Public depo: sinirsiz ucretsiz. GitHub yogunlukta birkac dk geciktirebilir.
+  workflow_dispatch:         # Telefondan elle calistirmak icin (her zaman rapor + grafik gonderir)
+
+concurrency:
+  group: coin-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TZ: Europe/Istanbul
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Onceki durumu geri yukle
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Bagimliliklari kur
+        run: pip install -r requirements.txt
+
+      - name: Kontrol et
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MY_WALLET: ${{ secrets.MY_WALLET }}
+          MY_TOKENS_XORA: ${{ secrets.MY_TOKENS_XORA }}
+          MY_COST_XORA: ${{ secrets.MY_COST_XORA }}
+          SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+        run: python coin_watch.py --once
+
+      - name: Durumu kaydet
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
