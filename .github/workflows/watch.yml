@@ -6,8 +6,17 @@ on:
   schedule:
     - cron: "7 * * * *"      # Saatte bir yedek tetik (GitHub gecikse de dongu devam eder)
   workflow_dispatch:         # Elle calistir: hemen rapor + grafik gonderir
+    inputs:
+      auto:
+        description: "Otomatik yeniden baslatma (elle calistirirken bos birak)"
+        required: false
+        default: "false"
   push:
     branches: [main]
+
+permissions:
+  contents: read
+  actions: write
 
 concurrency:
   group: coin-watch
@@ -46,6 +55,7 @@ jobs:
           MY_TOKENS_XORA: ${{ secrets.MY_TOKENS_XORA }}
           MY_COST_XORA: ${{ secrets.MY_COST_XORA }}
           SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+          AUTO_RELAUNCH: ${{ inputs.auto }}
         run: python -u coin_watch.py --max-minutes 345
 
       - name: Durumu kaydet
@@ -54,3 +64,10 @@ jobs:
         with:
           path: state.json
           key: state-${{ github.run_id }}
+
+      # Dongu bitince kendini yeniden baslatir (GitHub cron'una guvenmeden 7/24)
+      - name: Kendini yeniden baslat
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run watch.yml -R ${{ github.repository }} --ref main -f auto=true

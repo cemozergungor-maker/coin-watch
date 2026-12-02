@@ -1109,7 +1109,8 @@ def main():
         max_minutes = fnum(sys.argv[sys.argv.index("--max-minutes") + 1])
     started = time.time()
 
-    manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    manual = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+              and os.getenv("AUTO_RELAUNCH", "false") != "true")
     state = load_state()
     while True:
         t0 = time.time()
