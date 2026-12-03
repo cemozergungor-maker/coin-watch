@@ -122,7 +122,7 @@ def main():
     a = ap.parse_args()
 
     cfg = json.loads((BASE_DIR / "btc_config.json").read_text(encoding="utf-8"))
-    profiles = [p for p in cfg["signals"] if p.get("enabled")]
+    profiles = list(cfg["signals"])  # kapalı profiller de test edilir
     sym = "BTCUSDT"
     tfs = sorted({p[k] for p in profiles for k in ("trend_tf", "trigger_tf", "filter_tf") if p.get(k)},
                  key=lambda x: TF_MIN[x])
@@ -146,7 +146,7 @@ def main():
     for p in profiles:
         if a.cost is not None:
             p = {**p, "cost_pct": a.cost}
-        lines += [f"### {p['name']}  (trend {p['trend_tf']}, tetik {p['trigger_tf']}"
+        lines += [f"### {p['name']}{'' if p.get('enabled') else ' — CANLIDA KAPALI'}  (trend {p['trend_tf']}, tetik {p['trigger_tf']}"
                   f"{', filtre ' + p['filter_tf'] if p.get('filter_tf') else ''})", "",
                   "| Varyant | İşlem | Haftada | İsabet | Ort. R | Toplam R | PF | Maks. DD (R) | 1. yarı R | 2. yarı R |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]

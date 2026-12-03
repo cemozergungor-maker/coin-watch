@@ -39,7 +39,7 @@
     },
     {
       "name": "scalp 1h/15m",
-      "enabled": true,
+      "enabled": false,
       "symbols": [
         "BTCUSDT"
       ],
@@ -55,7 +55,8 @@
       "adx_min": 20,
       "taker_min": 0.55,
       "cost_pct": 0.1,
-      "min_risk_cost_mult": 4
+      "min_risk_cost_mult": 4,
+      "_not": "Backtest (365 gun, maliyet dahil): tum varyantlarda zararda (-14R). Kapali. Acmak icin enabled: true."
     }
   ],
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",
