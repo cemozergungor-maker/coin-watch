@@ -232,6 +232,133 @@ def make_chart(sym, K, a, tf):
 
 
 # --------------------------------------------------------------------------- #
+# Long / Short sinyalleri
+# --------------------------------------------------------------------------- #
+# Kural (trend yönünde işlem):
+#   LONG : 4h Supertrend YUKARI + 1h Supertrend kapanışla YUKARI döner + kapanış > 1h EMA20 + RSI < 70
+#   SHORT: 4h Supertrend AŞAĞI  + 1h Supertrend kapanışla AŞAĞI döner + kapanış < 1h EMA20 + RSI > 30
+# Stop: 1h Supertrend seviyesi (1-3 ATR arasına sınırlanır). Hedefler: 1.5R ve 3R.
+# TP1 görülünce stop girişe çekilir. Ters 1h Supertrend dönüşü veya 4h trend dönüşü sinyali kapatır.
+SIDE = {1: "🟢 LONG", -1: "🔴 SHORT"}
+
+
+def close_signal(st, tg, sym, reason, exit_price):
+    pos = st.pop("pos")
+    s = pos["side"]
+    risk = abs(pos["entry"] - pos["sl0"])
+    r = (exit_price - pos["entry"]) * s / risk if risk else 0
+    if pos.get("tp1_hit"):  # yarısı TP1'de alınmış kabul edilir
+        r = (pos["tp1_r"] + r) / 2
+    stt = st.setdefault("stats", {"n": 0, "win": 0, "loss": 0, "be": 0, "sum_r": 0.0})
+    stt["n"] += 1
+    stt["sum_r"] += r
+    stt["win" if r > 0.05 else "loss" if r < -0.05 else "be"] += 1
+    wr = stt["win"] / stt["n"] * 100
+    tg.send(f"🏁 <b>{sym} {SIDE[s]} kapandı</b> — {reason}\n"
+            f"Giriş {p(pos['entry'])} → Çıkış {p(exit_price)}  |  Sonuç <b>{r:+.2f}R</b>\n"
+            f"Toplam: {stt['n']} sinyal, isabet %{wr:.0f}, toplam {stt['sum_r']:+.1f}R")
+
+
+def check_signals(sym, sc, st, tg, res, data):
+    ttf, gtf = sc.get("trend_tf", "4h"), sc.get("trigger_tf", "1h")
+    if ttf not in res or gtf not in res:
+        return
+    trend, trig = res[ttf], res[gtf]
+    live = data[gtf]
+    pos = st.get("pos")
+
+    # 1) Açık sinyali takip et (giriş anından bu yana mum en yüksek/en düşükleri ile)
+    if pos:
+        s = pos["side"]
+        since = [k for k in live if k["t"] >= pos["t"]] or live[-1:]
+        hi = max(k["h"] for k in since)
+        lo = min(k["l"] for k in since)
+        favor = hi if s == 1 else lo
+        if pos.get("tp1_hit"):  # TP1'den sonraki stop kontrolü: sadece TP1 mumundan sonraki mumlar + canlı fiyat
+            after = [k for k in live if k["t"] > pos["tp1_t"]]
+            lows = [k["l"] for k in after] + [trig["price"]]
+            highs = [k["h"] for k in after] + [trig["price"]]
+            adverse = min(lows) if s == 1 else max(highs)
+        else:
+            adverse = lo if s == 1 else hi
+        if (adverse - pos["sl"]) * s <= 0:  # stop önce kontrol edilir (temkinli)
+            close_signal(st, tg, sym, "başabaş stop" if pos.get("tp1_hit") else "STOP", pos["sl"])
+            return
+        if not pos.get("tp1_hit") and (favor - pos["tp1"]) * s >= 0:
+            pos["tp1_hit"] = True
+            pos["tp1_t"] = since[-1]["t"]
+            pos["sl"] = pos["entry"]
+            tg.send(f"🎯 <b>{sym} {SIDE[s]} TP1 geldi</b> ({p(pos['tp1'])})\n"
+                    f"Stop girişe çekildi: {p(pos['entry'])}. Sıradaki hedef TP2 {p(pos['tp2'])}")
+        if (favor - pos["tp2"]) * s >= 0:
+            close_signal(st, tg, sym, "TP2 🎯🎯", pos["tp2"])
+            return
+        if pos["trig_candle"] != trig["candle"] and trig["st_dir"] == -s:
+            close_signal(st, tg, sym, f"{gtf} Supertrend ters döndü", trig["close"])
+            pos = None
+        elif trend["st_dir"] == -s:
+            close_signal(st, tg, sym, f"{ttf} trend ters döndü", trig["price"])
+            pos = None
+        else:
+            return
+
+    # 2) Yeni sinyal: sadece yeni kapanan tetik mumunda
+    if st.get("sig_candle") == trig["candle"] or not trig["st_flip"]:
+        return
+    st["sig_candle"] = trig["candle"]
+    s = trig["st_dir"]
+    c = [k["c"] for k in trig["_K"]]
+    e20 = ema(c, 20)[-1]
+    reasons = []
+    if trend["st_dir"] != s:
+        reasons.append(f"{ttf} trend ters yönde")
+    ftf = sc.get("filter_tf")
+    if ftf and ftf in res and res[ftf]["st_dir"] != s:
+        reasons.append(f"{ftf} Supertrend ters yönde")
+    if (trig["close"] - e20) * s <= 0:
+        reasons.append("EMA20'nin yanlış tarafında")
+    if s == 1 and trig["rsi"] >= sc.get("rsi_long_max", 70):
+        reasons.append("RSI aşırı alımda")
+    if s == -1 and trig["rsi"] <= sc.get("rsi_short_min", 30):
+        reasons.append("RSI aşırı satımda")
+    if reasons:
+        if sc.get("notify_skipped", True):
+            tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
+                    f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
+        return
+
+    entry, atr = trig["close"], trig["atr"]
+    dist = abs(entry - trig["st"])
+    dist = min(max(dist, sc.get("min_stop_atr", 1.0) * atr), sc.get("max_stop_atr", 3.0) * atr)
+    sl = entry - s * dist
+    tp1 = entry + s * dist * sc.get("tp1_r", 1.5)
+    tp2 = entry + s * dist * sc.get("tp2_r", 3.0)
+    st["pos"] = dict(side=s, entry=entry, sl=sl, sl0=sl, tp1=tp1, tp2=tp2, tp1_r=sc.get("tp1_r", 1.5),
+                     t=trig["candle"] + (live[-1]["t"] - live[-2]["t"]), trig_candle=trig["candle"])
+    filt = f", {ftf} filtreli" if ftf else ""
+    tg.send(f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
+            f"Giriş: <b>{p(entry)}</b>\n"
+            f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
+            f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
+            f"TP2:   <b>{p(tp2)}</b>  ({sc.get('tp2_r', 3.0)}R)\n\n"
+            f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ATR {p(atr)}\n"
+            f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
+
+
+def signal_status(st):
+    pos, stt = st.get("pos"), st.get("stats")
+    out = []
+    if pos:
+        out.append(f"Açık sinyal: {SIDE[pos['side']]} @ {p(pos['entry'])}, stop {p(pos['sl'])}, "
+                   f"TP1 {p(pos['tp1'])}{' ✅' if pos.get('tp1_hit') else ''}, TP2 {p(pos['tp2'])}")
+    else:
+        out.append("Açık sinyal yok.")
+    if stt and stt["n"]:
+        out.append(f"Geçmiş: {stt['n']} sinyal, isabet %{stt['win'] / stt['n'] * 100:.0f}, toplam {stt['sum_r']:+.1f}R")
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- #
 # Ana kontrol
 # --------------------------------------------------------------------------- #
 def cooldown_ok(st, key, minutes):
@@ -244,15 +371,16 @@ def cooldown_ok(st, key, minutes):
 
 def check_symbol(sym, cfg, state, tg, force_report):
     st = state.setdefault(sym, {})
-    tfs = cfg.get("timeframes", ["1h", "4h"])
+    alert_tfs = cfg.get("timeframes", ["1h", "4h"])
+    profiles = [pr for pr in cfg.get("signals", []) if pr.get("enabled") and sym in pr.get("symbols", ["BTCUSDT"])]
+    tfs = list(dict.fromkeys(alert_tfs + ["1h"] + [pr[k] for pr in profiles
+                                                   for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
     data = {tf: klines(sym, tf, 200) for tf in tfs}
-    if "1h" not in data:
-        data["1h"] = klines(sym, "1h", 200)
-    m15 = klines(sym, "15m", 3)
+    m15 = data["15m"][-3:] if data.get("15m") else klines(sym, "15m", 3)
     if any(v is None for v in data.values()):
         return
     now_ms = time.time() * 1000
-    price = data["1h"][-1]["c"]
+    price = max(data.values(), key=lambda K: K[-1]["t"])[-1]["c"]
     vwap = vwap_today(data["1h"])
 
     res = {}
@@ -264,6 +392,8 @@ def check_symbol(sym, cfg, state, tg, force_report):
         res[tf] = a
 
         prev = st.setdefault("tf", {}).get(tf)
+        if tf not in alert_tfs:
+            continue
         if prev and prev["candle"] != a["candle"]:  # yeni mum kapandı
             if a["st_flip"]:
                 yon = "YUKARI 🟢" if a["st_dir"] == 1 else "AŞAĞI 🔴"
@@ -273,6 +403,10 @@ def check_symbol(sym, cfg, state, tg, force_report):
                 tg.send(f"🔄 <b>{sym} {tf} yön değişti:</b> {VERDICT[prev['verdict']]} → {VERDICT[a['verdict']]}\n"
                         f"Skor {a['score']:+d}/{a['n']}, kapanış {p(a['close'])}, RSI {a['rsi']:.1f}")
         st["tf"][tf] = {"candle": a["candle"], "verdict": a["verdict"], "st": a["st"], "st_dir": a["st_dir"]}
+
+    for pr in profiles:
+        pst = st.setdefault("sig", {}).setdefault(pr["name"], {})
+        check_signals(f"{sym} [{pr['name']}]", pr, pst, tg, res, data)
 
     # Canlı seviye kesişimleri
     lv = {}
@@ -300,7 +434,10 @@ def check_symbol(sym, cfg, state, tg, force_report):
     every = cfg.get("summary_interval_hours", 2) * 3600
     if force_report or time.time() - st.get("last_summary", 0) >= every:
         d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
-        text = report_text(sym, price, res, (price - d0) / d0 * 100)
+        text = report_text(sym, price, {tf: res[tf] for tf in alert_tfs if tf in res}, (price - d0) / d0 * 100)
+        sig_txt = "".join(f"\n<b>Sinyal [{pr['name']}]</b> " + signal_status(st.get("sig", {}).get(pr["name"], {}))
+                          for pr in profiles)
+        text = text.replace("\n<i>Bilgi", sig_txt + "\n<i>Bilgi")
         sent = False
         if cfg.get("summary_chart", True) and "4h" in res:
             path = make_chart(sym, res["4h"]["_K"], res["4h"], "4h")
