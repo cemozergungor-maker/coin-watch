@@ -9,7 +9,9 @@ Telegram'a gönderilenler:
   - Yön değişimi (1h / 4h, kapanmış mum ile; mum içi titreme olmaz)
   - Supertrend dönüşü (kapanmış mum ile; en güçlü sinyal)
   - Fiyatın 4h Supertrend veya günlük VWAP seviyesini canlı kesmesi
-  - 15 dakikada sert hareket (varsayılan ±%2)
+  - 15 dakikada sert hareket (varsayılan ±%2) ve 1 dakikada %2+ çöküş (tasfiye dalgası)
+  - Long/short sinyalleri (swing 4h/1h, scalp 1h/15m): Supertrend + EMA20 + RSI + ADX + alıcı/satıcı
+    baskısı + maliyet koruması; giriş, stop, TP1, TP2 ve sonuç takibi
   - Belirli aralıklarla grafikli özet rapor
 
 Sadece bilgi verir, işlem açmaz. Yatırım tavsiyesi değildir.
@@ -29,12 +31,12 @@ from pathlib import Path
 import requests
 
 from coin_watch import Telegram, load_env, fnum
+import btc_signals as bs
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
 STATE_PATH = BASE_DIR / "btc_state.json"
 ENV_PATH = BASE_DIR / ".env"
-HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"]
 log = logging.getLogger("btc_trend")
 
 
@@ -42,20 +44,7 @@ log = logging.getLogger("btc_trend")
 # Veri
 # --------------------------------------------------------------------------- #
 def klines(sym: str, interval: str, limit: int = 200):
-    last = None
-    for h in HOSTS:
-        try:
-            r = requests.get(f"{h}/api/v3/klines",
-                             params={"symbol": sym, "interval": interval, "limit": limit}, timeout=15)
-            d = r.json()
-            if r.status_code == 200 and isinstance(d, list):
-                return [dict(t=k[0], o=float(k[1]), h=float(k[2]), l=float(k[3]), c=float(k[4]),
-                             v=float(k[5]), q=float(k[7]), ct=k[6]) for k in d]
-            last = d
-        except (requests.RequestException, ValueError) as e:
-            last = e
-    log.warning("Veri alinamadi %s %s: %s", sym, interval, last)
-    return None
+    return bs.klines(sym, interval, limit, log=log)
 
 
 # --------------------------------------------------------------------------- #
@@ -145,6 +134,8 @@ def analyze(K, price, vwap, st_cfg):
     tk, kj = mid(K, 9), mid(K, 26)
     hn, hp = macd_hist(c)
     r = rsi(c)
+    adx = bs.adx_series(K)[-1]
+    taker = bs.taker_ratio(K, len(K) - 1, 3)
     sig = [
         ("Supertrend", st, st_dir),
         ("EMA20", e20, 1 if close > e20 else -1),
@@ -160,7 +151,7 @@ def analyze(K, price, vwap, st_cfg):
     n = len(sig)
     verdict = 1 if score >= n * 0.5 else -1 if score <= -n * 0.5 else 0
     return dict(close=close, price=price, sig=sig, score=score, n=n, verdict=verdict,
-                st=st, st_dir=st_dir, st_flip=st_dir != st_prev_dir, atr=atr, rsi=r,
+                st=st, st_dir=st_dir, st_flip=st_dir != st_prev_dir, atr=atr, rsi=r, adx=adx, taker=taker, ema20=e20,
                 candle=K[-1]["t"], series=sts)
 
 
@@ -245,17 +236,14 @@ SIDE = {1: "🟢 LONG", -1: "🔴 SHORT"}
 def close_signal(st, tg, sym, reason, exit_price):
     pos = st.pop("pos")
     s = pos["side"]
-    risk = abs(pos["entry"] - pos["sl0"])
-    r = (exit_price - pos["entry"]) * s / risk if risk else 0
-    if pos.get("tp1_hit"):  # yarısı TP1'de alınmış kabul edilir
-        r = (pos["tp1_r"] + r) / 2
+    r = bs.result_r(pos, exit_price, pos.get("cost_pct", 0.0))  # TP1'de yarısı kapanmış sayılır, maliyet düşülür
     stt = st.setdefault("stats", {"n": 0, "win": 0, "loss": 0, "be": 0, "sum_r": 0.0})
     stt["n"] += 1
     stt["sum_r"] += r
     stt["win" if r > 0.05 else "loss" if r < -0.05 else "be"] += 1
     wr = stt["win"] / stt["n"] * 100
     tg.send(f"🏁 <b>{sym} {SIDE[s]} kapandı</b> — {reason}\n"
-            f"Giriş {p(pos['entry'])} → Çıkış {p(exit_price)}  |  Sonuç <b>{r:+.2f}R</b>\n"
+            f"Giriş {p(pos['entry'])} → Çıkış {p(exit_price)}  |  Net sonuç <b>{r:+.2f}R</b> (maliyet dahil)\n"
             f"Toplam: {stt['n']} sinyal, isabet %{wr:.0f}, toplam {stt['sum_r']:+.1f}R")
 
 
@@ -307,33 +295,21 @@ def check_signals(sym, sc, st, tg, res, data):
         return
     st["sig_candle"] = trig["candle"]
     s = trig["st_dir"]
-    c = [k["c"] for k in trig["_K"]]
-    e20 = ema(c, 20)[-1]
-    reasons = []
-    if trend["st_dir"] != s:
-        reasons.append(f"{ttf} trend ters yönde")
+    entry, atr = trig["close"], trig["atr"]
+    dist, sl, tp1, tp2 = bs.levels(s, entry, trig["st"], atr, sc)
     ftf = sc.get("filter_tf")
-    if ftf and ftf in res and res[ftf]["st_dir"] != s:
-        reasons.append(f"{ftf} Supertrend ters yönde")
-    if (trig["close"] - e20) * s <= 0:
-        reasons.append("EMA20'nin yanlış tarafında")
-    if s == 1 and trig["rsi"] >= sc.get("rsi_long_max", 70):
-        reasons.append("RSI aşırı alımda")
-    if s == -1 and trig["rsi"] <= sc.get("rsi_short_min", 30):
-        reasons.append("RSI aşırı satımda")
+    ctx = dict(trend_dir=trend["st_dir"], filter_dir=res[ftf]["st_dir"] if ftf and ftf in res else None,
+               close=entry, ema20=trig["ema20"], rsi=trig["rsi"], adx=trig["adx"], taker=trig["taker"],
+               risk_pct=dist / entry * 100)
+    reasons = bs.entry_reasons(s, ctx, sc)
     if reasons:
         if sc.get("notify_skipped", True):
             tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
                     f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
         return
 
-    entry, atr = trig["close"], trig["atr"]
-    dist = abs(entry - trig["st"])
-    dist = min(max(dist, sc.get("min_stop_atr", 1.0) * atr), sc.get("max_stop_atr", 3.0) * atr)
-    sl = entry - s * dist
-    tp1 = entry + s * dist * sc.get("tp1_r", 1.5)
-    tp2 = entry + s * dist * sc.get("tp2_r", 3.0)
     st["pos"] = dict(side=s, entry=entry, sl=sl, sl0=sl, tp1=tp1, tp2=tp2, tp1_r=sc.get("tp1_r", 1.5),
+                     cost_pct=sc.get("cost_pct", 0.1),
                      t=trig["candle"] + (live[-1]["t"] - live[-2]["t"]), trig_candle=trig["candle"])
     filt = f", {ftf} filtreli" if ftf else ""
     tg.send(f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
@@ -341,7 +317,8 @@ def check_signals(sym, sc, st, tg, res, data):
             f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
             f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
             f"TP2:   <b>{p(tp2)}</b>  ({sc.get('tp2_r', 3.0)}R)\n\n"
-            f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ATR {p(atr)}\n"
+            f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ADX {trig['adx'] or 0:.0f}, "
+            f"alıcı payı %{trig['taker'] * 100:.0f}, ATR {p(atr)}\n"
             f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
 
 
@@ -361,6 +338,10 @@ def signal_status(st):
 # --------------------------------------------------------------------------- #
 # Ana kontrol
 # --------------------------------------------------------------------------- #
+def bs_tf_min(tf):
+    return int(tf[:-1]) * {"m": 1, "h": 60, "d": 1440}[tf[-1]]
+
+
 def cooldown_ok(st, key, minutes):
     last = st.setdefault("cd", {}).get(key, 0)
     if time.time() - last >= minutes * 60:
@@ -429,6 +410,23 @@ def check_symbol(sym, cfg, state, tg, force_report):
         thr = cfg.get("fast_move_pct_15m", 2.0)
         if abs(chg) >= thr and cooldown_ok(st, "fast", cfg.get("fast_move_cooldown_min", 30)):
             tg.send(f"{'🚀' if chg > 0 else '💥'} <b>{sym} sert hareket:</b> {chg:+.2f}% (~15-30 dk) → {p(price)}")
+
+    # Çöküş (1 dakikada %2+ düşüş; genelde tasfiye dalgası)
+    m1 = klines(sym, "1m", 3)
+    crash = cfg.get("crash_alert_pct", 2.0)
+    if m1 and crash:
+        worst = min((k["l"] - k["o"]) / k["o"] * 100 for k in m1[-2:])
+        if worst <= -crash and cooldown_ok(st, "crash", 60):
+            tg.send(f"🧯 <b>{sym} 1 dakikada {worst:.1f}% düştü</b> → {p(price)}\n"
+                    f"Tasfiye dalgası olabilir. Araştırmada bu tür düşüşlerde 'çöküş alımı' (hedef +%2, "
+                    f"en fazla 4 saat) test edilmiş ama kanıtlanmış değil. Sinyal değil, bilgi.")
+
+    # Durum satırı (Actions loglarında sinyalin neden gelmediği görülsün)
+    dirs = " ".join(f"{tf}{'▲' if res[tf]['st_dir'] == 1 else '▼'}" for tf in sorted(res, key=lambda x: bs_tf_min(x)))
+    sig = " | ".join(f"{pr['name']}: " + (("açık " + ("LONG" if pos['side'] == 1 else "SHORT"))
+                                          if (pos := st.get("sig", {}).get(pr["name"], {}).get("pos")) else "bekliyor")
+                     for pr in profiles)
+    log.info("%s %s | %s | %s", sym, p(price), dirs, sig)
 
     # Periyodik özet
     every = cfg.get("summary_interval_hours", 2) * 3600

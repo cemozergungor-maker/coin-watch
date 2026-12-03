@@ -31,25 +31,34 @@
       "tp1_r": 1.5,
       "tp2_r": 3.0,
       "name": "swing 4h/1h",
-      "notify_skipped": true
+      "notify_skipped": true,
+      "adx_min": 20,
+      "taker_min": 0.55,
+      "cost_pct": 0.1,
+      "min_risk_cost_mult": 4
     },
     {
-      "name": "scalp 15m/5m",
+      "name": "scalp 1h/15m",
       "enabled": true,
       "symbols": [
         "BTCUSDT"
       ],
-      "trend_tf": "15m",
-      "trigger_tf": "5m",
-      "filter_tf": "1h",
+      "trend_tf": "1h",
+      "trigger_tf": "15m",
       "notify_skipped": false,
       "rsi_long_max": 70,
       "rsi_short_min": 30,
       "min_stop_atr": 1.5,
       "max_stop_atr": 3.0,
       "tp1_r": 1.5,
-      "tp2_r": 3.0
+      "tp2_r": 3.0,
+      "adx_min": 20,
+      "taker_min": 0.55,
+      "cost_pct": 0.1,
+      "min_risk_cost_mult": 4
     }
   ],
-  "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public."
+  "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",
+  "crash_alert_pct": 2.0,
+  "_not_sinyal": "cost_pct: tek işlemin toplam maliyeti % (vadeli taker ~0.05 x2 = 0.1; spot 0.2). taker_min: long icin alici payi alt siniri (short icin 1-taker_min)."
 }
