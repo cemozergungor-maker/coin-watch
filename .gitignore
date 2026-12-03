@@ -2,3 +2,5 @@
 state.json
 __pycache__/
 btc_state.json
+trader_state.json
+TRADER_STOP
