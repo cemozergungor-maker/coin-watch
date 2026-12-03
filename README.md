@@ -109,3 +109,8 @@ Swing'in örneklemi küçük (13 işlem); sonuç umut verici ama kanıt değil.
 Yerelde test: `python btc_trend.py --dry-run --once`
 
 Bilgi amaçlıdır, işlem açmaz. Yatırım tavsiyesi değildir.
+
+---
+
+# btc_trader — otonom BTC long/short botu
+Swing sinyalleriyle Binance vadelide otomatik pozisyon açar/yönetir (borsada stop, TP1/TP2, günlük limitler, Telegram komutları). **GitHub'da değil, kendi bilgisayarında çalışır; varsayılan mod testnet.** Kurulum: [TRADER_KURULUM.md](TRADER_KURULUM.md)
