@@ -1,0 +1,74 @@
+name: btc-trend
+
+# BTC trend/yon izleyici. Tek calisma ~5 saat 45 dk acik kalir, dakikada bir kontrol eder,
+# bitince kendini yeniden baslatir (coin-watch ile ayni yapi, ondan bagimsiz calisir).
+on:
+  schedule:
+    - cron: "37 * * * *"     # Saatte bir yedek tetik
+  workflow_dispatch:         # Elle calistir: hemen grafikli rapor gonderir
+    inputs:
+      auto:
+        description: "Otomatik yeniden baslatma (elle calistirirken bos birak)"
+        required: false
+        default: "false"
+  push:
+    branches: [main]
+    paths:
+      - btc_trend.py
+      - btc_config.json
+      - .github/workflows/btc-trend.yml
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: btc-trend
+  cancel-in-progress: true
+
+jobs:
+  trend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      TZ: Europe/Istanbul
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Onceki durumu geri yukle
+        uses: actions/cache/restore@v4
+        with:
+          path: btc_state.json
+          key: btc-state-${{ github.run_id }}
+          restore-keys: btc-state-
+
+      - name: Bagimliliklari kur
+        run: pip install -r requirements.txt
+
+      - name: Izle (dongu)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BTC_TELEGRAM_BOT_TOKEN: ${{ secrets.BTC_TELEGRAM_BOT_TOKEN }}
+          BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID }}
+          AUTO_RELAUNCH: ${{ inputs.auto }}
+        run: python -u btc_trend.py --max-minutes 345
+
+      - name: Durumu kaydet
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: btc_state.json
+          key: btc-state-${{ github.run_id }}
+
+      - name: Kendini yeniden baslat
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run btc-trend.yml -R ${{ github.repository }} --ref main -f auto=true
