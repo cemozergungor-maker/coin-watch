@@ -52,27 +52,3 @@ cp .env.example .env   # token'ı yaz
 python coin_watch.py --dry-run --once   # test
 python coin_watch.py                    # sürekli
 ```
-
----
-
-# btc_trend — BTC 7/24 trend/yön izleyici
-
-`btc_trend.py`, coin_watch'tan bağımsız olarak kendi workflow'unda (`btc-trend.yml`) çalışır. Binance spot verisini (API anahtarı gerekmez) dakikada bir kontrol eder ve Telegram'a gönderir.
-
-**Göstergeler (1h ve 4h):** Supertrend(10,3), EMA20/50, Ichimoku Tenkan/Kijun, MACD histogramı, RSI(14), günlük VWAP. Bunlardan bir yön skoru çıkar: 🟢 YUKARI / 🔴 AŞAĞI / 🟡 KARARSIZ.
-
-| Bildirim | Ne zaman |
-|---|---|
-| ⚡ Supertrend döndü | 1h veya 4h mum Supertrend'i ters yöne kırarak **kapandığında** |
-| 🔄 Yön değişti | Kapanmış mumla yön skoru değiştiğinde (mum içi titreme bildirim yaratmaz) |
-| 📍 Seviye kesişimi | Canlı fiyat 4h Supertrend'i veya günlük VWAP'ı kestiğinde (60 dk bekleme) |
-| 🚀/💥 Sert hareket | ~15-30 dakikada ±%2'den büyük hareket (30 dk bekleme) |
-| 📊 Grafikli özet | 2 saatte bir ve GitHub'da **Run workflow** ile anında |
-
-**Ayarlar (`btc_config.json`):** `symbols` (ör. `["BTCUSDT","ETHUSDT"]`), `check_interval_sec`, `summary_interval_hours`, `fast_move_pct_15m`, `supertrend`.
-
-**Telegram:** Varsayılan olarak coin_watch ile aynı bot ve sohbeti kullanır (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). Ayrı bir sohbete göndermek istersen `BTC_TELEGRAM_BOT_TOKEN` ve `BTC_TELEGRAM_CHAT_ID` secret'larını ekle.
-
-Yerelde test: `python btc_trend.py --dry-run --once`
-
-Bilgi amaçlıdır, işlem açmaz. Yatırım tavsiyesi değildir.

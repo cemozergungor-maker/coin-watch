@@ -1,4 +1,3 @@
 .env
 state.json
 __pycache__/
-btc_state.json
