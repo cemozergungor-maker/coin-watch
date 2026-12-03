@@ -1,0 +1,12 @@
+{
+  "symbols": ["BTCUSDT"],
+  "check_interval_sec": 60,
+  "summary_interval_hours": 2,
+  "summary_chart": true,
+  "fast_move_pct_15m": 2.0,
+  "fast_move_cooldown_min": 30,
+  "level_cross_cooldown_min": 60,
+  "supertrend": {"atr_period": 10, "multiplier": 3.0},
+  "timeframes": ["1h", "4h"],
+  "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public."
+}
