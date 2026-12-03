@@ -312,6 +312,9 @@ def check_signals(sym, sc, st, tg, res, data):
     reasons = []
     if trend["st_dir"] != s:
         reasons.append(f"{ttf} trend ters yönde")
+    ftf = sc.get("filter_tf")
+    if ftf and ftf in res and res[ftf]["st_dir"] != s:
+        reasons.append(f"{ftf} Supertrend ters yönde")
     if (trig["close"] - e20) * s <= 0:
         reasons.append("EMA20'nin yanlış tarafında")
     if s == 1 and trig["rsi"] >= sc.get("rsi_long_max", 70):
@@ -319,8 +322,9 @@ def check_signals(sym, sc, st, tg, res, data):
     if s == -1 and trig["rsi"] <= sc.get("rsi_short_min", 30):
         reasons.append("RSI aşırı satımda")
     if reasons:
-        tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
-                f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
+        if sc.get("notify_skipped", True):
+            tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
+                    f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
         return
 
     entry, atr = trig["close"], trig["atr"]
@@ -331,7 +335,8 @@ def check_signals(sym, sc, st, tg, res, data):
     tp2 = entry + s * dist * sc.get("tp2_r", 3.0)
     st["pos"] = dict(side=s, entry=entry, sl=sl, sl0=sl, tp1=tp1, tp2=tp2, tp1_r=sc.get("tp1_r", 1.5),
                      t=trig["candle"] + (live[-1]["t"] - live[-2]["t"]), trig_candle=trig["candle"])
-    tg.send(f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde)\n\n"
+    filt = f", {ftf} filtreli" if ftf else ""
+    tg.send(f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
             f"Giriş: <b>{p(entry)}</b>\n"
             f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
             f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
@@ -366,15 +371,16 @@ def cooldown_ok(st, key, minutes):
 
 def check_symbol(sym, cfg, state, tg, force_report):
     st = state.setdefault(sym, {})
-    tfs = cfg.get("timeframes", ["1h", "4h"])
+    alert_tfs = cfg.get("timeframes", ["1h", "4h"])
+    profiles = [pr for pr in cfg.get("signals", []) if pr.get("enabled") and sym in pr.get("symbols", ["BTCUSDT"])]
+    tfs = list(dict.fromkeys(alert_tfs + ["1h"] + [pr[k] for pr in profiles
+                                                   for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
     data = {tf: klines(sym, tf, 200) for tf in tfs}
-    if "1h" not in data:
-        data["1h"] = klines(sym, "1h", 200)
-    m15 = klines(sym, "15m", 3)
+    m15 = data["15m"][-3:] if data.get("15m") else klines(sym, "15m", 3)
     if any(v is None for v in data.values()):
         return
     now_ms = time.time() * 1000
-    price = data["1h"][-1]["c"]
+    price = max(data.values(), key=lambda K: K[-1]["t"])[-1]["c"]
     vwap = vwap_today(data["1h"])
 
     res = {}
@@ -386,6 +392,8 @@ def check_symbol(sym, cfg, state, tg, force_report):
         res[tf] = a
 
         prev = st.setdefault("tf", {}).get(tf)
+        if tf not in alert_tfs:
+            continue
         if prev and prev["candle"] != a["candle"]:  # yeni mum kapandı
             if a["st_flip"]:
                 yon = "YUKARI 🟢" if a["st_dir"] == 1 else "AŞAĞI 🔴"
@@ -396,9 +404,9 @@ def check_symbol(sym, cfg, state, tg, force_report):
                         f"Skor {a['score']:+d}/{a['n']}, kapanış {p(a['close'])}, RSI {a['rsi']:.1f}")
         st["tf"][tf] = {"candle": a["candle"], "verdict": a["verdict"], "st": a["st"], "st_dir": a["st_dir"]}
 
-    sc = cfg.get("signals", {})
-    if sc.get("enabled") and sym in sc.get("symbols", ["BTCUSDT"]):
-        check_signals(sym, sc, st, tg, res, data)
+    for pr in profiles:
+        pst = st.setdefault("sig", {}).setdefault(pr["name"], {})
+        check_signals(f"{sym} [{pr['name']}]", pr, pst, tg, res, data)
 
     # Canlı seviye kesişimleri
     lv = {}
@@ -426,9 +434,10 @@ def check_symbol(sym, cfg, state, tg, force_report):
     every = cfg.get("summary_interval_hours", 2) * 3600
     if force_report or time.time() - st.get("last_summary", 0) >= every:
         d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
-        text = report_text(sym, price, res, (price - d0) / d0 * 100)
-        if sc.get("enabled") and sym in sc.get("symbols", ["BTCUSDT"]):
-            text = text.replace("\n<i>Bilgi", "\n" + signal_status(st) + "\n<i>Bilgi")
+        text = report_text(sym, price, {tf: res[tf] for tf in alert_tfs if tf in res}, (price - d0) / d0 * 100)
+        sig_txt = "".join(f"\n<b>Sinyal [{pr['name']}]</b> " + signal_status(st.get("sig", {}).get(pr["name"], {}))
+                          for pr in profiles)
+        text = text.replace("\n<i>Bilgi", sig_txt + "\n<i>Bilgi")
         sent = False
         if cfg.get("summary_chart", True) and "4h" in res:
             path = make_chart(sym, res["4h"]["_K"], res["4h"], "4h")
