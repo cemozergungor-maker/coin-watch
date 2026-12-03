@@ -1,0 +1,52 @@
+name: btc-backtest
+
+# Sinyal profillerini gecmis veride test eder. Sonuc: Actions ozet sayfasi (+ elle calistirinca Telegram).
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Kac gunluk veri"
+        required: false
+        default: "365"
+      cost:
+        description: "Islem basi toplam maliyet % (bos: config)"
+        required: false
+        default: ""
+  push:
+    branches-ignore: [main]
+    paths:
+      - btc_backtest.py
+      - btc_signals.py
+      - btc_config.json
+      - .github/workflows/btc-backtest.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btc-backtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Backtest
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BTC_TELEGRAM_BOT_TOKEN: ${{ secrets.BTC_TELEGRAM_BOT_TOKEN }}
+          BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID }}
+        run: |
+          ARGS="--days ${{ inputs.days || '365' }}"
+          if [ -n "${{ inputs.cost }}" ]; then ARGS="$ARGS --cost ${{ inputs.cost }}"; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then ARGS="$ARGS --telegram"; fi
+          python -u btc_backtest.py $ARGS
+          echo "--- maliyet %0.2 (spot) ile ---"
+          python -u btc_backtest.py --days ${{ inputs.days || '365' }} --cost 0.2 | grep -E "^\| Hepsi|^###|^## "

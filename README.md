@@ -70,20 +70,37 @@ python coin_watch.py                    # sürekli
 | 📊 Grafikli özet | 2 saatte bir ve GitHub'da **Run workflow** ile anında |
 
 ### Long / Short sinyalleri (sadece BTCUSDT)
-İki ayrı profil çalışır; pozisyonları ve istatistikleri ayrı tutulur:
+Kurallar `btc_signals.py` içinde; canlı sistem ve backtest aynı kodu kullanır.
 
-| Profil | Trend | Tetik | Ek filtre | Not |
-|---|---|---|---|---|
-| `swing 4h/1h` | 4h Supertrend | 1h Supertrend dönüşü | – | Günde birkaç sinyal veya hiç |
-| `scalp 15m/5m` | 15m Supertrend | 5m Supertrend dönüşü | 1h Supertrend aynı yönde olmalı | Daha sık sinyal, stop min. 1.5 ATR |
+| Profil | Trend | Tetik | Durum |
+|---|---|---|---|
+| `swing 4h/1h` | 4h Supertrend | 1h Supertrend dönüşü | **Açık** |
+| `scalp 1h/15m` | 1h Supertrend | 15m Supertrend dönüşü | Kapalı (backtestte zararda) |
 
-Trend yönünde işlem mantığı (örnek swing profili; scalp aynı kural, 15m/5m ile):
-- **LONG:** 4h Supertrend yukarı + 1h Supertrend kapanışla yukarı döner + kapanış 1h EMA20 üstünde + RSI < 70
-- **SHORT:** 4h Supertrend aşağı + 1h Supertrend kapanışla aşağı döner + kapanış 1h EMA20 altında + RSI > 30
-- Her sinyalde **giriş, stop (1h Supertrend, 1-3 ATR arası), TP1 (1.5R), TP2 (3R)** gelir.
-- TP1 görülünce stop girişe çekilir. TP2, stop, ters 1h Supertrend dönüşü veya 4h trend dönüşü sinyali kapatır ve sonucu R cinsinden bildirir.
-- Şartları tutmayan dönüşler "sinyal verilmedi" notuyla bildirilir. İsabet oranı ve toplam R özet raporda görünür.
-- Ayarlar `btc_config.json` → `signals` listesinde, her profil ayrı. `enabled: false` ile kapatılır, `notify_skipped` ile "sinyal verilmedi" notları açılır/kapanır.
+Sinyal için hepsi gerekir (long için; short tersi):
+- Trend zaman dilimi Supertrend'i aynı yönde, tetik mumu Supertrend'i dönerek kapanır
+- Kapanış EMA20 üstünde, RSI < 70
+- **ADX ≥ 20** (yatay piyasada sinyal yok)
+- **Alıcı baskısı:** son 3 mumda piyasa emriyle alınan hacim ≥ %55 (short için satıcı ≥ %55)
+- **Maliyet koruması:** stop mesafesi ≥ maliyetin 4 katı (`cost_pct` × `min_risk_cost_mult`)
+
+Her sinyalde giriş, stop (Supertrend, 1-3 ATR), TP1 (1.5R, sonra stop girişe), TP2 (3R). Sonuç maliyet düşülmüş **net R** olarak bildirilir.
+
+Ek bildirim: 🧯 1 dakikada %2+ düşüş (tasfiye dalgası). Sinyal değil, bilgi.
+
+### Backtest
+`btc-backtest` workflow'u (Actions → btc-backtest → Run workflow, gün sayısı ve maliyet seçilebilir) tüm profilleri filtre varyantlarıyla geçmiş veride test eder; tablo Actions özet sayfasına, kısa sonuç Telegram'a gelir.
+
+Son 365 gün (Aralık 2026, maliyet %0.1, BTC al-tut -%42.7):
+
+| Profil / varyant | İşlem | İsabet | Toplam R | PF | 1. / 2. yarı |
+|---|---:|---:|---:|---:|---|
+| swing filtresiz | 70 | %37 | -4.7 | 0.87 | -0.7 / -3.9 |
+| **swing tüm filtreler** | 13 | %54 | **+5.3** | 1.99 | +3.6 / +1.8 |
+| scalp filtresiz | 311 | %36 | -45.7 | 0.76 | -9.0 / -36.7 |
+| scalp tüm filtreler | 77 | %34 | -14.0 | 0.70 | -9.0 / -5.0 |
+
+Swing'in örneklemi küçük (13 işlem); sonuç umut verici ama kanıt değil.
 
 **Ayarlar (`btc_config.json`):** `symbols` (ör. `["BTCUSDT","ETHUSDT"]`), `check_interval_sec`, `summary_interval_hours`, `fast_move_pct_15m`, `supertrend`.
 
