@@ -12,6 +12,7 @@ on:
     branches-ignore: [main]
     paths:
       - btc_scalp_backtest.py
+      - btc_bb_backtest.py
       - .github/workflows/btc-scalp-backtest.yml
 
 permissions:
@@ -27,4 +28,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - run: python -u btc_scalp_backtest.py --days ${{ inputs.days || '365' }}
+      - name: Bollinger kurallari
+        run: python -u btc_bb_backtest.py --days ${{ inputs.days || '365' }}
