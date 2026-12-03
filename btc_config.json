@@ -8,5 +8,17 @@
   "level_cross_cooldown_min": 60,
   "supertrend": {"atr_period": 10, "multiplier": 3.0},
   "timeframes": ["1h", "4h"],
+  "signals": {
+    "enabled": true,
+    "symbols": ["BTCUSDT"],
+    "trend_tf": "4h",
+    "trigger_tf": "1h",
+    "rsi_long_max": 70,
+    "rsi_short_min": 30,
+    "min_stop_atr": 1.0,
+    "max_stop_atr": 3.0,
+    "tp1_r": 1.5,
+    "tp2_r": 3.0
+  },
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public."
 }
