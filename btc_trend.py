@@ -180,7 +180,8 @@ def report_text(sym, price, res, chg24):
     return "\n".join(lines)
 
 
-def make_chart(sym, K, a, tf):
+def make_chart(sym, K, a, tf, levels=None, title=None):
+    """levels: [(fiyat, etiket, renk)] — sinyal grafiğinde giriş/stop/hedef çizgileri."""
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -211,12 +212,19 @@ def make_chart(sym, K, a, tf):
             ax.plot(xs[i - 1:i + 1], [sts[i - 1][0], sts[i][0]],
                     color="#22c55e" if sts[i][1] == 1 else "#ef4444", linewidth=1.6)
     ax.axhline(a["price"], color="#e6edf3", linestyle=":", linewidth=0.8)
-    ax.set_title(f"{sym} {tf} — {VERDICT[a['verdict']][2:]} | Supertrend {p(a['st'])}", color="#e6edf3", fontsize=11)
+    for y, label, col in levels or []:
+        ax.axhline(y, color=col, linestyle="--", linewidth=1.1)
+        ax.annotate(f"{label} {p(y)}", xy=(1, y), xycoords=("axes fraction", "data"), xytext=(-4, 3),
+                    textcoords="offset points", ha="right", va="bottom", color=col, fontsize=8,
+                    bbox=dict(facecolor="#0f1115", edgecolor="none", pad=1))
+    ax.set_title(title or f"{sym} {tf} — {VERDICT[a['verdict']][2:]} | Supertrend {p(a['st'])}",
+                 color="#e6edf3", fontsize=11)
     ax.legend(facecolor="#0f1115", labelcolor="#c9d1d9", fontsize=8, loc="upper left")
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m %H:%M"))
     fig.autofmt_xdate()
     fig.tight_layout()
-    path = os.path.join(tempfile.gettempdir(), f"btc_{sym}_{tf}.png")
+    safe = "".join(ch if ch.isalnum() else "_" for ch in sym)
+    path = os.path.join(tempfile.gettempdir(), f"btc_{safe}_{tf}{'_sinyal' if levels else ''}.png")
     fig.savefig(path, dpi=130, facecolor=fig.get_facecolor())
     plt.close(fig)
     return path
@@ -312,7 +320,7 @@ def check_signals(sym, sc, st, tg, res, data):
                      cost_pct=sc.get("cost_pct", 0.1),
                      t=trig["candle"] + (live[-1]["t"] - live[-2]["t"]), trig_candle=trig["candle"])
     filt = f", {ftf} filtreli" if ftf else ""
-    tg.send(f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
+    text = (f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
             f"Giriş: <b>{p(entry)}</b>\n"
             f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
             f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
@@ -320,6 +328,19 @@ def check_signals(sym, sc, st, tg, res, data):
             f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ADX {trig['adx'] or 0:.0f}, "
             f"alıcı payı %{trig['taker'] * 100:.0f}, ATR {p(atr)}\n"
             f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
+    path = None
+    if sc.get("signal_chart", True):
+        try:
+            path = make_chart(sym, trig["_K"], trig, gtf, levels=[
+                (entry, "Giriş", "#e6edf3"), (sl, "Stop", "#ef4444"),
+                (tp1, "TP1", "#86efac"), (tp2, "TP2", "#22c55e")],
+                title=f"{sym} {gtf} — {SIDE[s][2:]} sinyali | giriş {p(entry)}")
+        except Exception as e:  # grafik hatası sinyali engellemesin
+            log.warning("sinyal grafiği çizilemedi: %s", e)
+    if not (path and len(text) <= 1000 and tg.send_photo(path, text)):
+        tg.send(text)
+        if path:
+            tg.send_photo(path, f"{sym} {gtf} — {SIDE[s]} sinyali")
 
 
 def signal_status(st):
