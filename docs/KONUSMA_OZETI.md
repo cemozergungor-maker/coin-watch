@@ -68,3 +68,20 @@ Ders: BTC'de bireysel komisyonla kısa vadeli (1m–15m) yön tahmini ~400+ komb
 6. Kullanıcı testnet'i kurunca `btc_trader.py`'nin gerçek API ile ilk çalışmasında hataları ayıkla.
 
 PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtest scriptleri var.
+
+## 9. Yüksek frekans araştırması (4 Aralık 2026, Claude Code çok ajanlı tur)
+- Soru: 130 USDT ile günde ≥10 işlem yapan, komisyon + kayma sonrası kârlı bir BTCUSDT sistemi var mı?
+- Altyapı: `btc_hf_lib.py`. 4 yıllık futures 1m verisi (fapi, Türkiye'den), gerçek fonlama, taker/maker maliyeti, 1 tick geçme dolum kuralı, Y1'de seçim ve Y2–Y4 örneklem dışı test, 130$ simülasyonu.
+- Denenenler: 324 kural, 468 değerlendirme.
+  - H1: aşırı hareketin tersine işlem / tasfiye vekili, 120 varyant (`btc_hf_fade.py`).
+  - H2: maker ile ortalamaya dönüş, 144 varyant; BTCUSDT ve %0 maker'lı BTCUSDC maliyetiyle (`btc_hf_maker.py`).
+  - H3: emir akışı momentumu, 60 varyant (`btc_hf_flow.py`).
+- Sonuç: **hiçbiri geçmedi.**
+  - Brüt kenar işlem başına ~0 ± 1 bp, maliyet 8–12 bp.
+  - Günde ≥10 işlem yapan her varyant 130 USDT'yi her yıl sıfırlıyor.
+- Swing 4h/1h, 4 yıl (`btc_swing_multiyear.py`):
+  - Canlı filtrelerle 25 işlem, +3.3R, t ≈ 0.5. Risk ajanı "kârlı" sayılmasını reddetti.
+  - Filtresiz 263 işlem, +0.7R.
+  - Önceki "+5.3R" sonucu futures verisi ve 4 yılda tutmadı.
+- Not: canlı `exchangeInfo`'da BTCUSDT MIN_NOTIONAL 50 USDT okundu; doğrulanmalı.
+- Rapor: `docs/ARASTIRMA_RAPORU_2026-12.md`. Öneri: gerçek parayla otomatik işlem yok; botları testnet'te tut.

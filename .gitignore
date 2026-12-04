@@ -4,3 +4,4 @@ __pycache__/
 btc_state.json
 trader_state.json
 TRADER_STOP
+.cache_hf/
