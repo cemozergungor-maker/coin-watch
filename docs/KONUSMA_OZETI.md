@@ -91,3 +91,9 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `btc_recorder.py`: Binance emir defteri/işlemler/tasfiyeler/mark-funding/OI + Bybit ve Coinbase fiyatı, 7/24, `data_rec/`.
 - `btc_rec_analyze.py`: 13 özellik + OLS birleşimi; ilk yarı gün eğitim, ikinci yarı test; çıta önceden sabit (`docs/VERI_ARASTIRMA_PLANI.md`). Yapay veriyle doğrulandı (geleceği gören sinyali buluyor, gürültü/sızıntıda brüt ≈ 0).
 - 20 dk deneme kaydı: tüm akışlar geldi, kopma yok, ~0.5 GB/gün. Karar için ≥20 gün kayıt gerekiyor.
+
+## 11. Arşivle aynı test (4 Aralık 2026)
+- Kullanıcı 20 gün kayıt beklemek istemedi, kaydediciyi kapattı. Aynı analiz Binance arşiviyle yapıldı (`btc_hist_build.py`, `btc_hist_analyze.py`): 3 yılın her birinden 20 gün, yıl 1 eğitim, yıl 2-3 test, ~5 milyon saniye.
+- Sonuç: **çıtayı geçen yok.** Emir defteri (±%1-5), taker akışı, momentum, OI ve birleşimleri; uçlardaki brüt hareket <1 bp, maliyet ~10 bp. Testte 12 adayın hepsi net −9…−10.5 bp/işlem.
+- Test edilemeyen: tasfiye emirleri ve saniye altı defter (arşivde yok, sadece canlı kayıtla), Bybit (yavaş internet).
+- Rapor: `docs/ARSIV_ANALIZ_RAPORU.md`.

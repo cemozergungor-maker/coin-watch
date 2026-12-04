@@ -187,26 +187,27 @@ def lag_ret(p, k):
     return out
 
 
-def features(S):
+def features(S, book_limit=3, oi_limit=60):
+    """S: saniyelik ham diziler. Olmayan kaynakların (ör. arşivde tasfiye, Coinbase) özellikleri atlanır.
+    book_limit / oi_limit: defter ve OI'nin en fazla kaç sn ileri taşınacağı (arşivde seyrek gelir)."""
     mid = ffill(S["mid"], 3)
-    by, cb = ffill(S["by_mid"], 3), ffill(S["cb_mid"], 3)
-    oi = ffill(S["oi"], 60)
-    obi = {k: ffill(S[k], 3) for k in ("obi1", "obi5", "obi10")}
     up = np.isfinite(S["mid"]).astype(float)          # kayıt açık mı (akış toplamları için)
-    F = {}
-    F.update(obi)
+    F = {k: ffill(S[k], book_limit) for k in sorted(S) if k.startswith("obi")}
     for w in (10, 60):
         b, s = rsum(S["buyv"], w), rsum(S["sellv"], w)
         F[f"akis{w}"] = np.divide(b - s, b + s, out=np.zeros(len(b)), where=(b + s) > 0)
         F[f"akis{w}"][rsum(up, w) < w * 0.8] = np.nan
-    liq = rsum(S["liqb"], 60) - rsum(S["liqs"], 60)
-    F["tasfiye60"] = np.sign(liq) * np.log1p(np.abs(liq) / 1e4)
+    if "liqb" in S and (np.nansum(S["liqb"]) + np.nansum(S["liqs"])) > 0:
+        liq = rsum(S["liqb"], 60) - rsum(S["liqs"], 60)
+        F["tasfiye60"] = np.sign(liq) * np.log1p(np.abs(liq) / 1e4)
     for k in (10, 60):
         F[f"mom{k}"] = lag_ret(mid, k)
-    for k in (3, 10):
-        F[f"bybit_once{k}"] = lag_ret(by, k) - lag_ret(mid, k)
-        F[f"coinbase_once{k}"] = lag_ret(cb, k) - lag_ret(mid, k)
-    F["oi300"] = lag_ret(oi, 300)
+    for name, key in (("bybit", "by_mid"), ("coinbase", "cb_mid")):
+        if key in S and np.isfinite(S[key]).any():
+            other = ffill(S[key], 3)
+            for k in (3, 10):
+                F[f"{name}_once{k}"] = lag_ret(other, k) - lag_ret(mid, k)
+    F["oi300"] = lag_ret(ffill(S["oi"], oi_limit), 300)
     return mid, ffill(S["spread"], 3), F
 
 
@@ -309,40 +310,15 @@ def ols_feature(F, names, fwd, train):
 # --------------------------------------------------------------------------- #
 # 4) Rapor
 # --------------------------------------------------------------------------- #
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--son", type=int, default=0, help="sadece son N gün")
-    args = ap.parse_args()
-
-    S = load_all(args.son or None)
-    t = S["t"]
-    mid, spread, F = features(S)
+def evaluate(title, info, mid, spread, F, t, train, test, nd_tr, nd_te, enough):
+    """Tanı tablosu + eğitimde seçim + testte tek sefer değerlendirme. Markdown metin döndürür."""
     cost = 2 * TAKER * 1e4 + spread
     fwds = {H: forward(mid, H) for H in HORIZONS}
-
-    have = np.isfinite(mid)
-    days = np.unique(t[have] // 86400)
-    hours_rec = have.sum() / 3600
-    if len(days) >= 2:
-        cut_day = days[len(days) // 2]
-        train, test = t // 86400 < cut_day, t // 86400 >= cut_day
-        nd_tr, nd_te = len(days) // 2, len(days) - len(days) // 2
-        split_note = f"ilk {nd_tr} gün eğitim, son {nd_te} gün test"
-    else:  # pipeline denemesi: zamana göre ikiye böl
-        cut = t[have][len(t[have]) // 2]
-        train, test = t < cut, t >= cut
-        nd_tr = nd_te = max(hours_rec / 2 / 24, 1e-9)
-        split_note = "tek gün: kaydın ilk yarısı eğitim, ikinci yarısı test (SADECE ALTYAPI DENEMESİ)"
-    enough = len(days) - len(days) // 2 >= PASS_MIN_TEST_DAYS
-
-    L = []
-    L.append(f"# Kayıt verisi analizi — {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC\n")
-    L.append(f"- Kayıt: {hours_rec:.1f} saat, {len(days)} gün ({datetime.fromtimestamp(t[have][0], timezone.utc):%Y-%m-%d %H:%M}"
-             f" → {datetime.fromtimestamp(t[have][-1], timezone.utc):%Y-%m-%d %H:%M} UTC). Bölme: {split_note}.")
+    L = [f"# {title} — {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC\n", *info]
     L.append(f"- Maliyet: 2 × taker %{TAKER*100:.2f} + spread (ort. {np.nanmean(spread):.2f} bp) = "
              f"ort. {np.nanmean(cost):.2f} bp/işlem. Giriş sinyalden {LATENCY} sn sonra.")
     if not enough:
-        L.append(f"- **VERİ YETERSİZ:** test yarısında en az {PASS_MIN_TEST_DAYS} gün gerekir. "
+        L.append(f"- **VERİ YETERSİZ:** test kısmında en az {PASS_MIN_TEST_DAYS} gün gerekir. "
                  "Aşağıdaki sonuçlar karar için kullanılamaz.")
 
     # Tanı: her özelliğin gelecek getiriyle sıra korelasyonu ve uç %1'deki brüt hareket
@@ -399,17 +375,44 @@ def main():
     L.append(f"Çıta: test ≥{PASS_MIN_TEST_DAYS} gün, ≥{PASS_TRADES_PER_DAY} işlem/gün, net > 0 ve t ≥ {PASS_T}, "
              f"PF ≥ {PASS_PF}, günlerin ≥%{PASS_POS_DAYS*100:.0f}'i pozitif, testin iki yarısı da pozitif.\n")
     if not enough:
-        L.append("**Henüz karar yok: veri yetersiz.** Kayda devam.")
+        L.append("**Henüz karar yok: veri yetersiz.**")
     elif winners:
         for k, ch, a, b, _ in winners:
             usd = b["net"] / 1e4 * 100 * b["gun_islem"]
             L.append(f"- **{k}** çıtayı geçti: {b['gun_islem']:.1f} işlem/gün, net {b['net']:+.2f} bp/işlem "
                      f"(100 USDT notional ile ~{usd:+.2f} USDT/gün). Sonraki adım: testnet'te canlı doğrulama, gerçek para değil.")
     else:
-        L.append("**Çıtayı geçen aday yok.** Kaydedilen yeni veriler de taker maliyetini yenecek kısa vadeli kenar göstermiyor.")
+        L.append("**Çıtayı geçen aday yok.** Bu veride de taker maliyetini yenecek kısa vadeli kenar göstermiyor.")
     L.append("\n> Bilgi amaçlıdır, yatırım tavsiyesi değildir.")
 
-    text = "\n".join(L)
+    return "\n".join(L)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--son", type=int, default=0, help="sadece son N gün")
+    args = ap.parse_args()
+
+    S = load_all(args.son or None)
+    t = S["t"]
+    mid, spread, F = features(S)
+    have = np.isfinite(mid)
+    days = np.unique(t[have] // 86400)
+    hours_rec = have.sum() / 3600
+    if len(days) >= 2:
+        cut_day = days[len(days) // 2]
+        train, test = t // 86400 < cut_day, t // 86400 >= cut_day
+        nd_tr, nd_te = len(days) // 2, len(days) - len(days) // 2
+        split_note = f"ilk {nd_tr} gün eğitim, son {nd_te} gün test"
+    else:  # altyapı denemesi: zamana göre ikiye böl
+        cut = t[have][len(t[have]) // 2]
+        train, test = t < cut, t >= cut
+        nd_tr = nd_te = max(hours_rec / 2 / 24, 1e-9)
+        split_note = "tek gün: kaydın ilk yarısı eğitim, ikinci yarısı test (SADECE ALTYAPI DENEMESİ)"
+    info = [f"- Kayıt: {hours_rec:.1f} saat, {len(days)} gün ({datetime.fromtimestamp(t[have][0], timezone.utc):%Y-%m-%d %H:%M}"
+            f" → {datetime.fromtimestamp(t[have][-1], timezone.utc):%Y-%m-%d %H:%M} UTC). Bölme: {split_note}."]
+    text = evaluate("Kayıt verisi analizi", info, mid, spread, F, t, train, test, nd_tr, nd_te,
+                    enough=nd_te >= PASS_MIN_TEST_DAYS)
     REPORT.write_text(text, encoding="utf-8")
     print(text)
 
