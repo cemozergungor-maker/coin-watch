@@ -13,6 +13,7 @@ on:
     paths:
       - btc_scalp_backtest.py
       - btc_bb_backtest.py
+      - btc_bb_deep.py
       - .github/workflows/btc-scalp-backtest.yml
 
 permissions:
@@ -30,3 +31,5 @@ jobs:
       - run: pip install requests
       - name: Bollinger kurallari
         run: python -u btc_bb_backtest.py --days ${{ inputs.days || '365' }}
+      - name: Stres testi
+        run: python -u btc_bb_deep.py
