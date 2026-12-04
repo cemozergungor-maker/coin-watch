@@ -1,2 +1,4 @@
 requests>=2.31
 matplotlib>=3.8
+aiohttp>=3.9
+numpy>=1.26

@@ -85,3 +85,9 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
   - Önceki "+5.3R" sonucu futures verisi ve 4 yılda tutmadı.
 - Not: canlı `exchangeInfo`'da BTCUSDT MIN_NOTIONAL 50 USDT okundu; doğrulanmalı.
 - Rapor: `docs/ARASTIRMA_RAPORU_2026-12.md`. Öneri: gerçek parayla otomatik işlem yok; botları testnet'te tut.
+
+## 10. Veri kaydı araştırması (4 Aralık 2026, başladı)
+- Kullanıcı yine "çok işlem + kazanç" istedi; mum verisinde kenar olmadığı için yeni veri yolu kuruldu.
+- `btc_recorder.py`: Binance emir defteri/işlemler/tasfiyeler/mark-funding/OI + Bybit ve Coinbase fiyatı, 7/24, `data_rec/`.
+- `btc_rec_analyze.py`: 13 özellik + OLS birleşimi; ilk yarı gün eğitim, ikinci yarı test; çıta önceden sabit (`docs/VERI_ARASTIRMA_PLANI.md`). Yapay veriyle doğrulandı (geleceği gören sinyali buluyor, gürültü/sızıntıda brüt ≈ 0).
+- 20 dk deneme kaydı: tüm akışlar geldi, kopma yok, ~0.5 GB/gün. Karar için ≥20 gün kayıt gerekiyor.

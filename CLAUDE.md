@@ -18,6 +18,8 @@ Bu depoda çalışan Claude için bağlam. Ayrıntılı konuşma geçmişi ve t�
 | `btc_backtest.py` + `btc-backtest.yml` | Sinyal profillerinin backtesti (filtre varyantları) | GitHub Actions |
 | `btc_scalp_backtest.py`, `btc_bb_backtest.py`, `btc_bb_deep.py`, `btc_bb2_backtest.py`, `btc_bb_1usd.py` + `btc-scalp-backtest.yml` | Kullanıcının kısa vadeli fikirlerinin testleri (hepsi zararda çıktı) | GitHub Actions |
 | `btc_hf_lib.py`, `btc_hf_fade.py`, `btc_hf_maker.py`, `btc_hf_flow.py`, `btc_swing_multiyear.py` | Günde ≥10 işlem araştırması (H1 aşırı hareket tersi, H2 maker ortalamaya dönüş, H3 emir akışı) + swing 4 yıl testi. Veri fapi'den `.cache_hf/`'e iner. Rapor: `docs/ARASTIRMA_RAPORU_2026-12.md` | yerel (fapi → sadece Türkiye'den) |
+| `btc_recorder.py` + `kaydedici_baslat.bat` | 7/24 veri kaydedici: Binance futures emir defteri (10 kademe, 100 ms; `/public/stream`), aggTrade + forceOrder + markPrice (`/market/stream` — Binance akışları ikiye böldü, eski `/stream` sadece defteri veriyor), OI (REST 15 sn), Bybit ve Coinbase en iyi fiyat. `data_rec/` (git dışı, ~0.5 GB/gün) | yerel |
+| `btc_rec_analyze.py` | Kayıtta kısa vadeli kenar analizi; önceden yazılmış çıta (`PASS_*`), eğitim/test gün bölmesi. Plan: `docs/VERI_ARASTIRMA_PLANI.md` | yerel |
 | `tests_btc_trader.py` | Bot için sahte borsa ile 8 senaryo testi (`python tests_btc_trader.py`) | yerel |
 
 Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram secret'ları GitHub Secrets'ta (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; isteğe bağlı `BTC_TELEGRAM_*`, bot komutları için ayrı `TRADER_TELEGRAM_BOT_TOKEN`).
@@ -37,6 +39,7 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 - `btc_trader.py` main'de; kullanıcı henüz testnet'te çalıştırmadı (bilinen durum).
 - **Yüksek frekans araştırması (PR #6) sonucu: kârlı aday yok.** 4 yıllık futures 1m verisinde 324 varyant (tasfiye dalgası vekili dahil); günde ≥10 işlemde komisyon öncesi kenar ~0 bp, maliyet 8–12 bp, 130 USDT her yıl sıfırlanıyor. Bu fikirleri yeniden deneme.
 - **Swing sistemi artık "kârlı" sayılmıyor:** 4 yıl futures verisinde 25 işlem, +3.3R, t≈0.5; en iyi 2 işlem çıkınca −1.0R. Önceki 365 günlük +5.3R tutmadı. 130 USDT'de 25 işlemin 18'i min emir yüzünden açılamıyor. Bot gerçek paraya değil, sadece testnet'e (API doğrulaması için).
+- **Devam eden iş (4 Aralık 2026'da başladı): veri kaydı araştırması.** Kullanıcı `btc_recorder.py`'yi ≥20 gün (tercihen 28) çalıştıracak, sonra `btc_rec_analyze.py`. Çıta önceden sabit; sonuç görüldükten sonra gevşetme. 20 dk'lık deneme kaydında altyapı çalıştı (karar için anlamsız).
 - Rapordaki tek kanıtlı pozitif kaynak: fonlama arbitrajı (spot long + perp short, ~%5/yıl) — backtest edilmedi, 130 USDT ile pratik değil.
 
 ## Çalışma şekli
