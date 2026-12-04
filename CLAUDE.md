@@ -17,6 +17,10 @@ Bu depoda çalışan Claude için bağlam. Ayrıntılı konuşma geçmişi ve t�
 | `btc_trader.py` | **Otonom işlem botu**: Binance USDⓈ-M futures. Varsayılan **testnet**. Kurulum: `TRADER_KURULUM.md`. | Kullanıcının **kendi bilgisayarı** (Türkiye). GitHub'da ÇALIŞMAZ. |
 | `btc_backtest.py` + `btc-backtest.yml` | Sinyal profillerinin backtesti (filtre varyantları) | GitHub Actions |
 | `btc_scalp_backtest.py`, `btc_bb_backtest.py`, `btc_bb_deep.py`, `btc_bb2_backtest.py`, `btc_bb_1usd.py` + `btc-scalp-backtest.yml` | Kullanıcının kısa vadeli fikirlerinin testleri (hepsi zararda çıktı) | GitHub Actions |
+| `btc_hf_lib.py`, `btc_hf_fade.py`, `btc_hf_maker.py`, `btc_hf_flow.py`, `btc_swing_multiyear.py` | Günde ≥10 işlem araştırması (H1 aşırı hareket tersi, H2 maker ortalamaya dönüş, H3 emir akışı) + swing 4 yıl testi. Veri fapi'den `.cache_hf/`'e iner. Rapor: `docs/ARASTIRMA_RAPORU_2026-12.md` | yerel (fapi → sadece Türkiye'den) |
+| `btc_recorder.py` + `kaydedici_baslat.bat` | 7/24 veri kaydedici: Binance futures emir defteri (10 kademe, 100 ms; `/public/stream`), aggTrade + forceOrder + markPrice (`/market/stream` — Binance akışları ikiye böldü, eski `/stream` sadece defteri veriyor), OI (REST 15 sn), Bybit ve Coinbase en iyi fiyat. `data_rec/` (git dışı, ~0.5 GB/gün) | yerel |
+| `btc_rec_analyze.py` | Kayıtta kısa vadeli kenar analizi; önceden yazılmış çıta (`PASS_*`), eğitim/test gün bölmesi. Plan: `docs/VERI_ARASTIRMA_PLANI.md` | yerel |
+| `btc_hist_build.py` + `btc_hist_analyze.py` | Aynı kısa vade analizi Binance arşiviyle (aggTrades, bookDepth ±%1-5, metrics/OI): 3 yılın her birinden 20 örnek gün, yıl 1 eğitim / yıl 2-3 test. Saniyelik özet `.cache_hist/sec/`. Ev interneti ~1.5-2 MB/s: Bybit varsayılan kapalı. Rapor: `docs/ARSIV_ANALIZ_RAPORU.md` | yerel |
 | `tests_btc_trader.py` | Bot için sahte borsa ile 8 senaryo testi (`python tests_btc_trader.py`) | yerel |
 
 Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram secret'ları GitHub Secrets'ta (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; isteğe bağlı `BTC_TELEGRAM_*`, bot komutları için ayrı `TRADER_TELEGRAM_BOT_TOKEN`).
@@ -26,7 +30,7 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 - `data-api.binance.vision` veri şartları canlı işlem yürütmede kullanımı kısıtlıyor; bot verisini doğrudan Binance futures API'sinden alıyor (`btc_trader.py`).
 - **Binance koşullu emirler 9 Aralık 2025'ten beri sadece `POST /fapi/v1/algoOrder`** ile (STOP_MARKET vb.). Bot buna göre yazıldı (`reduceOnly` + `quantity`, `workingType=MARK_PRICE`).
 - Testnet REST: `https://demo-fapi.binance.com`.
-- BTCUSDT futures minimum emir ~100 USDT notional / 0.001 BTC.
+- BTCUSDT futures minimum emir ~100 USDT notional / 0.001 BTC (Aralık 2026'da canlı `exchangeInfo`'da 50 USDT okundu; kullanıcının hesabında doğrulanmadı).
 - `coin_watch` Telegram `getUpdates` kullanıyor: aynı bot token'ıyla ikinci bir yerde `getUpdates` çağırma (komutları çalar). Bot komutları için ayrı token.
 - Kullanıcının Binance API anahtarlarını asla isteme/görme; `.env`'e kendisi yazar. Senin adına işlem açmak yok; botu kullanıcı çalıştırır.
 - `main`'e merge'ü kullanıcı yapar (otomatik izin sistemi merge'ü engelledi). Değişiklikleri `btc-trend` branch'ine push edip PR aç. `btc-backtest.yml` ve `btc-scalp-backtest.yml` main dışı branch'lerde push ile kendiliğinden çalışır — sonuçları `gh api .../actions/jobs/<id>/logs` ile oku.
@@ -34,8 +38,15 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 ## Şu anki durum (4 Aralık 2026)
 - Canlıda: `btc_trend` (izleme + swing sinyalleri). Scalp profili kapalı (`enabled: false`).
 - `btc_trader.py` main'de; kullanıcı henüz testnet'te çalıştırmadı (bilinen durum).
-- `btc-trend` branch'inde main'de olmayan backtest scriptleri var (scalp/Bollinger testleri) — PR #5 veya sonrası.
-- Sıradaki önerilen iş: **tasfiye (likidasyon) dalgası stratejisi backtesti** (bkz. özet dosyası "Sıradaki adımlar").
+- **Yüksek frekans araştırması (PR #6) sonucu: kârlı aday yok.** 4 yıllık futures 1m verisinde 324 varyant (tasfiye dalgası vekili dahil); günde ≥10 işlemde komisyon öncesi kenar ~0 bp, maliyet 8–12 bp, 130 USDT her yıl sıfırlanıyor. Bu fikirleri yeniden deneme.
+- **Swing sistemi artık "kârlı" sayılmıyor:** 4 yıl futures verisinde 25 işlem, +3.3R, t≈0.5; en iyi 2 işlem çıkınca −1.0R. Önceki 365 günlük +5.3R tutmadı. 130 USDT'de 25 işlemin 18'i min emir yüzünden açılamıyor. Bot gerçek paraya değil, sadece testnet'e (API doğrulaması için).
+- **Arşiv testi (4 Aralık 2026): kârlı aday yok.** 60 gün / 3 yıl, ~5 milyon saniye: emir defteri dengesizliği, taker akışı, momentum, OI ve birleşimi — en güçlü sinyalde bile uçlardaki brüt hareket <1 bp, maliyet ~10 bp. Maker maliyeti (~4 bp) bile karşılanmıyor.
+- **Rastgele strateji üreticisi (`btc_strategy_gen.py`, 4 Aralık 2026): 4.695 farklı kural, günde ≥10 işlem açan 3.758'inin hiçbiri ne eğitimde ne testte net kârlı.** Eğitimde en iyi 20'nin brüt ortalaması +2.9 bp → testte +0.5 bp (maliyet ~10 bp). Kullanıcı "kendi stratejini üret" derse bu sonucu göster. Rapor: `docs/STRATEJI_URETICI_RAPORU.md`.
+- **Yavaş vade üreticisi (`btc_strategy_gen_slow.py`, 1h/4h/12h/1d tutma, 1h mum + funding 2020–2026; eğitim 2020–23, test 2024–26): 4.672 kural, eğitimde en iyi 20'nin hiçbiri çıtayı geçmedi.** Eğitimde en iyi 20: net +49.5 → testte +2.5 bp/işlem; hepsi LONG (2020–23 yükseliş eğilimi). Düşük funding'de long ipucu ETH'de ön kayıtlı testte doğrulanmadı (`btc_funding_eth_test.py`, `docs/FUNDING_ETH_TESTI.md`). Rapor: `docs/STRATEJI_URETICI_YAVAS_RAPORU.md`.
+- **RSI stopsuz giriş + kademeli kâr stopu (`btc_rsi_backtest.py`, 15m/1h/4h/1d, RSI<10/20/30 long, >70/80 short, 2020–2026):** 24 varyantın 20'si en az bir yılda 1x'te bile tasfiye (stopsuz short boğa yıllarında hesabı sıfırlıyor). Testte (2024–26) geçen 2 varyant (1h, >80 short) aynı kuralla 2020'de tasfiye. Günde en fazla ~0.07 işlem. Rapor: `docs/RSI_TESTI.md`.
+  Stoplu/kâr al'lı sürüm (`btc_rsi_stop_backtest.py`; stop %1–5 + sabit kâr al %1–10 veya girişe stop + iz süren stop): 48 varyant, eğitimde 8, testte 2 pozitif, medyan test −%39; çıtayı geçen 0. Rapor: `docs/RSI_STOPLU_TESTI.md`. RSI fikri kapandı.
+- **Veri kaydı (isteğe bağlı, kullanıcı kapattı):** sadece arşivde olmayan tasfiye + saniye altı defter için anlamlı.
+- Rapordaki tek kanıtlı pozitif kaynak: fonlama arbitrajı (spot long + perp short, ~%5/yıl) — backtest edilmedi, 130 USDT ile pratik değil.
 
 ## Çalışma şekli
 - Her yeni strateji fikrini önce **backtest et** (komisyon dahil, aynı mumda stop+hedef = önce stop, açık pozisyon dönem sonunda değerlenir, **en az 2-3 ayrı yıl**), sonra testnet, sonra gerçek.

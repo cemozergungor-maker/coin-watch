@@ -68,3 +68,54 @@ Ders: BTC'de bireysel komisyonla kısa vadeli (1m–15m) yön tahmini ~400+ komb
 6. Kullanıcı testnet'i kurunca `btc_trader.py`'nin gerçek API ile ilk çalışmasında hataları ayıkla.
 
 PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtest scriptleri var.
+
+## 9. Yüksek frekans araştırması (4 Aralık 2026, Claude Code çok ajanlı tur)
+- Soru: 130 USDT ile günde ≥10 işlem yapan, komisyon + kayma sonrası kârlı bir BTCUSDT sistemi var mı?
+- Altyapı: `btc_hf_lib.py`. 4 yıllık futures 1m verisi (fapi, Türkiye'den), gerçek fonlama, taker/maker maliyeti, 1 tick geçme dolum kuralı, Y1'de seçim ve Y2–Y4 örneklem dışı test, 130$ simülasyonu.
+- Denenenler: 324 kural, 468 değerlendirme.
+  - H1: aşırı hareketin tersine işlem / tasfiye vekili, 120 varyant (`btc_hf_fade.py`).
+  - H2: maker ile ortalamaya dönüş, 144 varyant; BTCUSDT ve %0 maker'lı BTCUSDC maliyetiyle (`btc_hf_maker.py`).
+  - H3: emir akışı momentumu, 60 varyant (`btc_hf_flow.py`).
+- Sonuç: **hiçbiri geçmedi.**
+  - Brüt kenar işlem başına ~0 ± 1 bp, maliyet 8–12 bp.
+  - Günde ≥10 işlem yapan her varyant 130 USDT'yi her yıl sıfırlıyor.
+- Swing 4h/1h, 4 yıl (`btc_swing_multiyear.py`):
+  - Canlı filtrelerle 25 işlem, +3.3R, t ≈ 0.5. Risk ajanı "kârlı" sayılmasını reddetti.
+  - Filtresiz 263 işlem, +0.7R.
+  - Önceki "+5.3R" sonucu futures verisi ve 4 yılda tutmadı.
+- Not: canlı `exchangeInfo`'da BTCUSDT MIN_NOTIONAL 50 USDT okundu; doğrulanmalı.
+- Rapor: `docs/ARASTIRMA_RAPORU_2026-12.md`. Öneri: gerçek parayla otomatik işlem yok; botları testnet'te tut.
+
+## 10. Veri kaydı araştırması (4 Aralık 2026, başladı)
+- Kullanıcı yine "çok işlem + kazanç" istedi; mum verisinde kenar olmadığı için yeni veri yolu kuruldu.
+- `btc_recorder.py`: Binance emir defteri/işlemler/tasfiyeler/mark-funding/OI + Bybit ve Coinbase fiyatı, 7/24, `data_rec/`.
+- `btc_rec_analyze.py`: 13 özellik + OLS birleşimi; ilk yarı gün eğitim, ikinci yarı test; çıta önceden sabit (`docs/VERI_ARASTIRMA_PLANI.md`). Yapay veriyle doğrulandı (geleceği gören sinyali buluyor, gürültü/sızıntıda brüt ≈ 0).
+- 20 dk deneme kaydı: tüm akışlar geldi, kopma yok, ~0.5 GB/gün. Karar için ≥20 gün kayıt gerekiyor.
+
+## 11. Arşivle aynı test (4 Aralık 2026)
+- Kullanıcı 20 gün kayıt beklemek istemedi, kaydediciyi kapattı. Aynı analiz Binance arşiviyle yapıldı (`btc_hist_build.py`, `btc_hist_analyze.py`): 3 yılın her birinden 20 gün, yıl 1 eğitim, yıl 2-3 test, ~5 milyon saniye.
+- Sonuç: **çıtayı geçen yok.** Emir defteri (±%1-5), taker akışı, momentum, OI ve birleşimleri; uçlardaki brüt hareket <1 bp, maliyet ~10 bp. Testte 12 adayın hepsi net −9…−10.5 bp/işlem.
+- Test edilemeyen: tasfiye emirleri ve saniye altı defter (arşivde yok, sadece canlı kayıtla), Bybit (yavaş internet).
+- Rapor: `docs/ARSIV_ANALIZ_RAPORU.md`.
+
+## 12. Rastgele strateji üreticisi (4 Aralık 2026)
+- Kullanıcı "bağımsız strateji üretemez misin, her şey matematik" dedi. `btc_strategy_gen.py`: 15 özellikten 1-3 koşullu, rastgele yön ve tutma süreli (10 sn–15 dk) 5.000 kural (4.695 farklı), yıl 1'de seçim, yıl 2-3'te test.
+- Günde ≥10 işlem açan 3.758 kuralın **hiçbiri eğitimde de testte de net kârlı değil**. En iyi brüt: eğitim +5.6 bp, test +3.4 bp; maliyet ~10 bp. Eğitimde en iyi 20: brüt +2.9 → testte +0.5 bp (seçim yanlılığı). Eğitim/test brüt sıra korelasyonu ρ≈0.46: örüntü kısmen tekrarlanıyor ama büyüklüğü maliyetin ~1/20'si.
+- Rapor: `docs/STRATEJI_URETICI_RAPORU.md`.
+
+## 13. Yavaş vadeler: 1h / 4h / 12h / 1d (4 Aralık 2026)
+- `btc_strategy_gen_slow.py`: 1 saatlik futures mum + gerçek funding (2020-01 → 2026-12), 23 özellik, 5.000 rastgele kural (4.672 farklı), eğitim 2020–2023, test 2024-01 sonrası. Maliyet 12 bp + funding.
+- Sonuç: **eğitimde en iyi 20'nin hiçbiri çıtayı geçmedi** (t ≥ 3, PF ≥ 1.2, her test yılı pozitif). En iyi 20: eğitim net +49.5 bp → test +2.5 bp/işlem. Seçilenlerin hepsi LONG: eğitim dönemindeki yükseliş eğilimini öğrenmişler; 2024'te (+%120) kazanıp 2025–26'da kaybediyorlar.
+- İpucu (kanıt değil): "funding düşükken long" temalı 2 kural her test yılında pozitif (net +52 bp t=2.0, 19 işlem/yıl; +25 bp t=1.3, 56 işlem/yıl). 20 aday arasında birinin t≈2 çıkması şansla da beklenir.
+
+## 14. Funding ipucunun ETH testi (4 Aralık 2026, ön kayıtlı)
+- `btc_funding_eth_test.py`: BTC'de bulunan 5 "funding düşükken long" kuralı hiç değiştirilmeden ETHUSDT 2020–2026'da test edildi; ölçüt veri görülmeden yazıldı.
+- **Doğrulanmadı.** Ana kural (funding < %5 → 12 saat long) ETH'de net −0.3 bp, t ≈ 0. Diğer 4 kural ETH'de +10…+20 bp, t 0.5–0.9 (anlamsız). BTC'de t 2–3 görünen sonuçlar seçim verisini içeriyor; 2024–26'da zayıflıyor.
+- Rapor: `docs/FUNDING_ETH_TESTI.md`. Bu tema kapandı; aynı kuralları başka isimle yeniden "keşfetme".
+
+
+## 15. RSI stopsuz giriş fikri (4 Aralık 2026)
+- Kullanıcının kuralı: RSI(14) <10 long, >70/80 short (15m/1h/4h/1d), başta stop yok, kâr gelince stop girişe, sonra iz süren kâr stopu. `btc_rsi_backtest.py`, rapor `docs/RSI_TESTI.md`.
+- 15m mumla yürütme, 1x kaldıraç, maliyet + funding, tasfiye modeli; A/T 2020–23'te seçildi, 2024–26 test, ayrıca her yıl ayrı hesap.
+- Sonuç: 24 varyantın 20'si en az bir yıl tasfiye. Testte çıtayı geçen 2 varyant (1h RSI<10/20 long, >80 short, %0.5/%0.5) 2020 ve 2023'te tasfiye; testte en kötü ara zarar −%39. En sık varyant günde 0.07 işlem. Kullanılamaz.
+- Stoplu ve kâr al'lı sürüm (`btc_rsi_stop_backtest.py`, `docs/RSI_STOPLU_TESTI.md`): K = stop %1/2/3/5 + kâr al %1/2/3/5/10, İ = stop + girişe stop + iz süren stop; parametre 2020–23'te seçildi. 48 varyant: eğitimde 8, testte 2 pozitif, medyan test −%39, yıllık ayrı hesaplarda en iyisi 4/7 pozitif yıl. Çıtayı geçen 0; günde en fazla 0.43 işlem.
