@@ -215,11 +215,11 @@ def make_chart(sym, K, a, tf, levels=None, title=None):
     ax.axhline(a["price"], color="#e6edf3", linestyle=":", linewidth=0.8)
     for y, label, col in levels or []:
         ax.axhline(y, color=col, linestyle="--", linewidth=1.1)
-        ax.annotate(f"{label} {p(y)}", xy=(1, y), xycoords=("axes fraction", "data"), xytext=(-4, 3),
+        ax.annotate(f"{label} {p(y)}".replace("$", r"\$"), xy=(1, y), xycoords=("axes fraction", "data"), xytext=(-4, 3),
                     textcoords="offset points", ha="right", va="bottom", color=col, fontsize=8,
                     bbox=dict(facecolor="#0f1115", edgecolor="none", pad=1))
-    ax.set_title(title or f"{sym} {tf} — {VERDICT[a['verdict']][2:]} | Supertrend {p(a['st'])}",
-                 color="#e6edf3", fontsize=11)
+    ax.set_title((title or f"{sym} {tf} — {VERDICT[a['verdict']][2:]} | Supertrend {p(a['st'])}").replace("$", r"\$"),
+                 color="#e6edf3", fontsize=11)   # iki $ matplotlib'de formül sanılmasın
     ax.legend(facecolor="#0f1115", labelcolor="#c9d1d9", fontsize=8, loc="upper left")
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m %H:%M"))
     fig.autofmt_xdate()
@@ -481,11 +481,26 @@ def check_symbol(sym, cfg, state, tg, force_report):
             d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
             yon = " · ".join(f"{tf} {'▲' if res[tf]['st_dir'] == 1 else '▼'} {p(res[tf]['st'])}"
                              for tf in sorted(res, key=bs_tf_min))
-            if tg.send(f"⏱ <b>{sym}</b> {p(price)} | son {status_min} dk {(a15['close'] - ref) / ref * 100:+.2f}% | "
-                       f"24s {(price - d0) / d0 * 100:+.2f}%\n"
-                       f"Supertrend: {yon}\n"
-                       f"RSI 15m {a15['rsi']:.0f} · 1h {res['1h']['rsi']:.0f} | {sig or 'sinyal profili yok'}\n"
-                       f"<i>Durum bilgisidir, işlem önerisi değildir.</i>") or tg.dry_run:
+            text = (f"⏱ <b>{sym}</b> {p(price)} | son {status_min} dk {(a15['close'] - ref) / ref * 100:+.2f}% | "
+                    f"24s {(price - d0) / d0 * 100:+.2f}%\n"
+                    f"Supertrend: {yon}\n"
+                    f"RSI 15m {a15['rsi']:.0f} · 1h {res['1h']['rsi']:.0f} | {sig or 'sinyal profili yok'}\n"
+                    f"<i>Durum bilgisidir, işlem önerisi değildir.</i>")
+            path = None
+            if cfg.get("status_chart", True):
+                levels = []   # açık sinyal varsa seviyeleri grafikte göster
+                for pr in profiles:
+                    pos = st.get("sig", {}).get(pr["name"], {}).get("pos")
+                    if pos:
+                        tag = f"{pr['name']} {'L' if pos['side'] == 1 else 'S'}"
+                        levels += [(pos["entry"], f"{tag} giriş", "#e6edf3"), (pos["sl"], f"{tag} stop", "#ef4444"),
+                                   (pos["tp1"], f"{tag} TP1", "#86efac"), (pos["tp2"], f"{tag} TP2", "#22c55e")]
+                try:
+                    path = make_chart(sym, K15, a15, "15m", levels=levels or None,
+                                      title=f"{sym} 15m — {p(price)} | Supertrend {p(a15['st'])}")
+                except Exception as e:  # grafik hatası durum mesajını engellemesin
+                    log.warning("durum grafiği çizilemedi: %s", e)
+            if (path and tg.send_photo(path, text)) or tg.send(text) or tg.dry_run:
                 st["status_candle"] = a15["candle"]
 
     # Periyodik özet

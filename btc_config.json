@@ -6,6 +6,7 @@
   "summary_interval_hours": 2,
   "summary_chart": true,
   "status_interval_min": 15,
+  "status_chart": true,
   "fast_move_pct_15m": 2.0,
   "fast_move_cooldown_min": 30,
   "level_cross_cooldown_min": 60,
