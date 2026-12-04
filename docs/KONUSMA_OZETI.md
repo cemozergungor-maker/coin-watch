@@ -118,3 +118,4 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcının kuralı: RSI(14) <10 long, >70/80 short (15m/1h/4h/1d), başta stop yok, kâr gelince stop girişe, sonra iz süren kâr stopu. `btc_rsi_backtest.py`, rapor `docs/RSI_TESTI.md`.
 - 15m mumla yürütme, 1x kaldıraç, maliyet + funding, tasfiye modeli; A/T 2020–23'te seçildi, 2024–26 test, ayrıca her yıl ayrı hesap.
 - Sonuç: 24 varyantın 20'si en az bir yıl tasfiye. Testte çıtayı geçen 2 varyant (1h RSI<10/20 long, >80 short, %0.5/%0.5) 2020 ve 2023'te tasfiye; testte en kötü ara zarar −%39. En sık varyant günde 0.07 işlem. Kullanılamaz.
+- Stoplu ve kâr al'lı sürüm (`btc_rsi_stop_backtest.py`, `docs/RSI_STOPLU_TESTI.md`): K = stop %1/2/3/5 + kâr al %1/2/3/5/10, İ = stop + girişe stop + iz süren stop; parametre 2020–23'te seçildi. 48 varyant: eğitimde 8, testte 2 pozitif, medyan test −%39, yıllık ayrı hesaplarda en iyisi 4/7 pozitif yıl. Çıtayı geçen 0; günde en fazla 0.43 işlem.
