@@ -97,3 +97,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Sonuç: **çıtayı geçen yok.** Emir defteri (±%1-5), taker akışı, momentum, OI ve birleşimleri; uçlardaki brüt hareket <1 bp, maliyet ~10 bp. Testte 12 adayın hepsi net −9…−10.5 bp/işlem.
 - Test edilemeyen: tasfiye emirleri ve saniye altı defter (arşivde yok, sadece canlı kayıtla), Bybit (yavaş internet).
 - Rapor: `docs/ARSIV_ANALIZ_RAPORU.md`.
+
+## 12. Rastgele strateji üreticisi (4 Aralık 2026)
+- Kullanıcı "bağımsız strateji üretemez misin, her şey matematik" dedi. `btc_strategy_gen.py`: 15 özellikten 1-3 koşullu, rastgele yön ve tutma süreli (10 sn–15 dk) 5.000 kural (4.695 farklı), yıl 1'de seçim, yıl 2-3'te test.
+- Günde ≥10 işlem açan 3.758 kuralın **hiçbiri eğitimde de testte de net kârlı değil**. En iyi brüt: eğitim +5.6 bp, test +3.4 bp; maliyet ~10 bp. Eğitimde en iyi 20: brüt +2.9 → testte +0.5 bp (seçim yanlılığı). Eğitim/test brüt sıra korelasyonu ρ≈0.46: örüntü kısmen tekrarlanıyor ama büyüklüğü maliyetin ~1/20'si.
+- Rapor: `docs/STRATEJI_URETICI_RAPORU.md`.

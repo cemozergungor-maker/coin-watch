@@ -41,6 +41,7 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 - **Yüksek frekans araştırması (PR #6) sonucu: kârlı aday yok.** 4 yıllık futures 1m verisinde 324 varyant (tasfiye dalgası vekili dahil); günde ≥10 işlemde komisyon öncesi kenar ~0 bp, maliyet 8–12 bp, 130 USDT her yıl sıfırlanıyor. Bu fikirleri yeniden deneme.
 - **Swing sistemi artık "kârlı" sayılmıyor:** 4 yıl futures verisinde 25 işlem, +3.3R, t≈0.5; en iyi 2 işlem çıkınca −1.0R. Önceki 365 günlük +5.3R tutmadı. 130 USDT'de 25 işlemin 18'i min emir yüzünden açılamıyor. Bot gerçek paraya değil, sadece testnet'e (API doğrulaması için).
 - **Arşiv testi (4 Aralık 2026): kârlı aday yok.** 60 gün / 3 yıl, ~5 milyon saniye: emir defteri dengesizliği, taker akışı, momentum, OI ve birleşimi — en güçlü sinyalde bile uçlardaki brüt hareket <1 bp, maliyet ~10 bp. Maker maliyeti (~4 bp) bile karşılanmıyor.
+- **Rastgele strateji üreticisi (`btc_strategy_gen.py`, 4 Aralık 2026): 4.695 farklı kural, günde ≥10 işlem açan 3.758'inin hiçbiri ne eğitimde ne testte net kârlı.** Eğitimde en iyi 20'nin brüt ortalaması +2.9 bp → testte +0.5 bp (maliyet ~10 bp). Kullanıcı "kendi stratejini üret" derse bu sonucu göster. Rapor: `docs/STRATEJI_URETICI_RAPORU.md`.
 - **Veri kaydı (isteğe bağlı, kullanıcı kapattı):** sadece arşivde olmayan tasfiye + saniye altı defter için anlamlı.
 - Rapordaki tek kanıtlı pozitif kaynak: fonlama arbitrajı (spot long + perp short, ~%5/yıl) — backtest edilmedi, 130 USDT ile pratik değil.
 
