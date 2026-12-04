@@ -1,0 +1,70 @@
+# BTC bot konuşmasının özeti (3–4 Aralık 2026, Claude sohbeti)
+
+Bu dosya, Claude sohbetinde yapılan işin Claude Code'a aktarımıdır. Kronolojik, kararlar ve sayılarla.
+
+## 1. Başlangıç: anlık analiz
+- Kullanıcı BTCUSDT destek/direnç istedi. 3 Aralık 2026'da BTC sert düştü: ~59.800 → dip **50.855** (Binance), 24s ~%-14, günlük hacim normalin ~5 katı. 4 Aralık sabahı ~54.000 civarı tepki.
+- O anki seviyeler (artık eski, sadece bağlam): 4h Supertrend ~58.140 (trend dönüş teyidi), günlük SMA200 ~71.240, RSI günlük ~17.
+- Yerel izleme scripti yazıldı (`btc_yon_takip.py`, depoda değil; işlevi `btc_trend.py`'ye taşındı).
+
+## 2. 7/24 sistem (GitHub Actions)
+- `coin-watch` deposundaki mevcut desen (Actions'da uzun döngü + kendini yeniden başlatma + Telegram + cache'te state) BTC için kopyalandı → `btc_trend.py`, `btc-trend.yml`. coin_watch'a dokunulmadı.
+- PR #1, #2, #3, #4 merge edildi (kullanıcı tarafından).
+
+## 3. Sinyal kuralı (swing 4h/1h) — şu an canlı olan
+- LONG: 4h Supertrend(10,3) yukarı + 1h Supertrend kapanışla yukarı döner + kapanış > 1h EMA20 + RSI < 70 + **ADX ≥ 20** + son 3 mumda **alıcı payı ≥ %55** + stop mesafesi ≥ maliyet × 4. SHORT simetrik.
+- Stop: 1h Supertrend (1–3 ATR arası). TP1 1.5R (yarısı kapat, stop girişe), TP2 3R. Ters 1h dönüş veya 4h trend dönüşünde çık.
+- Filtreler bir araştırma sonrası eklendi (ADX, order-flow/taker, maliyet koruması).
+
+## 4. Backtest sonuçları (gerçek Binance verisi, komisyon dahil)
+### Swing / scalp profilleri (`btc_backtest.py`, 365 gün, maliyet %0.1, BTC al-tut -%42.7)
+| Profil | İşlem | İsabet | Toplam R | PF | 1./2. yarı |
+|---|---:|---:|---:|---:|---|
+| swing filtresiz | 70 | %37 | -4.7 | 0.87 | -0.7 / -3.9 |
+| **swing tüm filtreler** | **13** | %54 | **+5.3** | 1.99 | +3.6 / +1.8 |
+| scalp 1h/15m filtresiz | 311 | %36 | -45.7 | 0.76 | |
+| scalp tüm filtreler | 77 | %34 | -14.0 | 0.70 | |
+- Swing: long/short dengeli (13 işlemin ~yarısı long). Örneklem küçük (yılda 13 işlem ≈ %1 riskle ~%5/yıl). Spot maliyetle (%0.2) +2.4R.
+
+### Kullanıcının kısa vadeli fikirleri — HEPSİ zararda
+| Fikir | Script | Sonuç |
+|---|---|---|
+| "+5$ kârla çık, tekrar gir" (130 USDT tüm bakiye, 5x/10x, stop -3/-5/-10/yok, rastgele/1h/4h trend yönü, piyasa/limit) | `btc_scalp_backtest.py` | 48/48 varyant zarar. En iyi: 1h trend, 5x, -10$ stop → 130 → 42. 10x hepsi battı. |
+| Bollinger v1: alt banda 2. temas long, alttan orta banda short, ortadan üste short, üstten ortaya long (5m/15m/1h, ADX filtresi, 5$ hedef/ters sinyal) | `btc_bb_backtest.py` | 3/108 kâr. Öne çıkan "15m ADX<20 5$ hedef **stopsuz** 5x" (130→860, %100 isabet) stres testinde (`btc_bb_deep.py`): açık zarar bakiyenin %72'sine indi, 43 gün beklendi; **1-2 ve 2-3 yıl önceki dönemlerde likide oldu**. Şans. |
+| Bollinger v2: alt bantta long, üstte kapat+short, altta kapat+long (5m/15m/1h/4h, stop yok/%2/%4, limit/piyasa, 1x/3x/5x, **3 ayrı yıl**) | `btc_bb2_backtest.py` | 144 kombinasyon, **hiçbiri 3 yılın hepsinde kârlı değil**. 2-3 yıl önce (BTC +%129) 0/144 kârlı. 1x: 5m her yıl -%90 (yılda 2-3.7 bin işlem, komisyon), 4h sadece düşen/yatay yılda kâr. Banda limit emir piyasa emrinden kötü (ters seçilim). |
+| Bollinger + **1$ net hedef** (1m/5m/15m, stop -1/-2/-5$, 5x/10x, piyasa/limit, 2 yıl) | `btc_bb_1usd.py` | **72/72 hesap battı.** 1$ hedef komisyonun ~1.5 katı; başa baş için %62–85 isabet gerekir, gerçekleşen %23–80. |
+
+Ders: BTC'de bireysel komisyonla kısa vadeli (1m–15m) yön tahmini ~400+ kombinasyonda ayakta kalmadı. Kârlı çıkan tek şey trend yönünde, az işlemli swing.
+
+## 5. Araştırma bulguları (kaynaklı, sohbette atıflarla verildi)
+- 2.160 scalp stratejisi (Binance 1m, 2024–2026) retail komisyonu yenemedi; 5m'de kusursuz öngörü bile işlem başı ~%0.146 < %0.22 maliyet. Tek pozitif fikir nadir "çöküş alımı" (kanıtlanmamış).
+- Akademik: BTC'de >1 gün vadede tahmin edilebilirlik yok, ≤6 saatte var ama zamanla değişiyor; 1–4 saatte hafif ortalamaya dönüş. Order-flow imbalance en sağlam kısa vade belirleyici ama çoğunlukla eş zamanlı.
+- Market making: kazanç spread + rebate (borsalar MM'lere yılda ~1.2 milyar $ ödüyor); retail pasif kotalama ters seçilimle ~1.2 bps kaybediyor.
+- Funding arbitrajı: teorik ~%11/yıl, gerçekçi ~%5.4 (Mart 2026, iki bacak sermayesi).
+- Pairs/stat-arb: maliyet sonrası çoğu kayıp; başa baş ~5.1 bps → maker (2 bps) ile belki.
+- Çok coinli Donchian ensemble (Zarattini/Pagani/Barbon 2025) bağımsız örneklem-dışı testi geçen tek strateji (kullanıcı sadece BTC istediği için uygulanmadı).
+- **Hyperliquid cüzdan analizi (en önemli):** 825k adresin %23.4'ü kârda; kâr çok yoğun (ilk 1000 cüzdan %81.7). Net pozitif sadece iki grup: HFT firmaları (top 50 +1.64 milyar $, kalan ~6.750 HFT -1.3 milyar) ve pasif makerlar. Kazanan yönlü trader'lar: az işlem, haftalarca tutma, işlem başı ~385 bps, kısa vade zamanlama avantajı yok; kâr = pozisyon büyüklüğü + funding + **tasfiye dalgası diplerinde short kapatma (kârın %20–40'ı)**. Pure taker'ların %10'u kârda; kaybeden hesapların zararının %46'sı son günlerinde. Eylül top 100 Ekim'de -94 milyon $ (kalıcılık yok). Kazanma oranı yanıltıcı: 28% isabetle 4.48 milyon $, %100 isabetle 746 $.
+- Day trading literatürü: Tayvan'da <%1 öngörülebilir kârlı; Brezilya'da 300+ gün devam edenlerin %97'si zararda.
+
+## 6. Otonom bot (`btc_trader.py`) — PR #4 ile main'de
+- Binance USDⓈ-M futures, BTCUSDT, one-way mode, ISOLATED. Swing sinyali (aynı `btc_signals.py`).
+- Boyut: bakiye × %1 / stop mesafesi, max 3x. Stop borsada (algoOrder). TP1 yarı kapat + stop girişe, TP2 kalan.
+- Korumalar: günlük %3 zarar limiti, günde max 3 işlem, botun bilmediği pozisyonda dur, stop konamazsa pozisyonu anında kapat, `TRADER_STOP` dosyası, ayrı Telegram botuyla `/durum /dur /devam /kapat`.
+- `mode: testnet` varsayılan; live için config + `.env` `BINANCE_LIVE_CONFIRM=EVET`.
+- Sadece sahte borsayla test edildi (`tests_btc_trader.py`, 8 senaryo geçti). **Gerçek Binance API ile test edilmedi.**
+- 130 USDT ile %1 risk ~1.3$ → min emir şartına takılabilir (bot "bakiye çok küçük" der).
+
+## 7. Kullanıcının tutumu ve konuşulan kavramlar
+- Yılda 13 işlemi yetersiz buluyor; "günde onlarca işlem" istiyor, sadece BTC.
+- "130 sabit, kârı çek, sıfırlanırsa zararım yok" fikri: işlem başı beklenen değer negatifse toplam sonuç değişmez (en iyi varyantta işlem başı ~-0.95$). Pozitif beklentili sistemde (swing) mantıklı. Gerçek veride simülasyon teklif edildi, yapılmadı.
+- Sunulan seçenekler: (A) istediği hızlı sistemi testnet'te canlı göstermek, (B) BTC'de çoklu strateji (swing + pullback) ile işlem sayısını kârlı artırmak, (C) market making deneyi (testnet).
+
+## 8. Sıradaki adımlar (son önerilen)
+1. **Tasfiye dalgası stratejisi backtesti** (Hyperliquid kazananlarının kârının %20–40'ı): ani düşüş/yükseliş + hacim patlaması sonrası ters yönde/kapanış. Sadece fiyat+hacim gerekir (`data-api.binance.vision` yeterli). 3 ayrı yıl.
+2. **Kazananı koşturma**: sabit TP2 yerine trailing stop (Supertrend/ATR) — swing'in ortalama R'sini artırmak.
+3. **Funding filtresi** (sadece botta, kullanıcının bilgisayarında fapi erişimi var): aşırı pozitif funding'de long açma.
+4. (İsteğe bağlı) "130 sabit + kâr çek" kuralının 3 yıllık simülasyonu.
+5. (İsteğe bağlı) BTC pullback (4h/1d trend yönünde 1h Bollinger) — 3 yıl testi.
+6. Kullanıcı testnet'i kurunca `btc_trader.py`'nin gerçek API ile ilk çalışmasında hataları ayıkla.
+
+PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtest scriptleri var.

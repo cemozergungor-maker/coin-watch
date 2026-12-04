@@ -1,0 +1,35 @@
+name: btc-scalp-backtest
+
+# "Sabit dolar hedefiyle cik, tekrar gir" sistemini gecmis veride test eder.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Kac gunluk veri"
+        required: false
+        default: "365"
+  push:
+    branches-ignore: [main]
+    paths:
+      - btc_scalp_backtest.py
+      - btc_bb_backtest.py
+      - btc_bb_deep.py
+      - btc_bb2_backtest.py
+      - btc_bb_1usd.py
+      - .github/workflows/btc-scalp-backtest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Bollinger 1 dolar hedef
+        run: python -u btc_bb_1usd.py
