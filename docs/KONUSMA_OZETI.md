@@ -112,3 +112,9 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `btc_funding_eth_test.py`: BTC'de bulunan 5 "funding düşükken long" kuralı hiç değiştirilmeden ETHUSDT 2020–2026'da test edildi; ölçüt veri görülmeden yazıldı.
 - **Doğrulanmadı.** Ana kural (funding < %5 → 12 saat long) ETH'de net −0.3 bp, t ≈ 0. Diğer 4 kural ETH'de +10…+20 bp, t 0.5–0.9 (anlamsız). BTC'de t 2–3 görünen sonuçlar seçim verisini içeriyor; 2024–26'da zayıflıyor.
 - Rapor: `docs/FUNDING_ETH_TESTI.md`. Bu tema kapandı; aynı kuralları başka isimle yeniden "keşfetme".
+
+
+## 15. RSI stopsuz giriş fikri (4 Aralık 2026)
+- Kullanıcının kuralı: RSI(14) <10 long, >70/80 short (15m/1h/4h/1d), başta stop yok, kâr gelince stop girişe, sonra iz süren kâr stopu. `btc_rsi_backtest.py`, rapor `docs/RSI_TESTI.md`.
+- 15m mumla yürütme, 1x kaldıraç, maliyet + funding, tasfiye modeli; A/T 2020–23'te seçildi, 2024–26 test, ayrıca her yıl ayrı hesap.
+- Sonuç: 24 varyantın 20'si en az bir yıl tasfiye. Testte çıtayı geçen 2 varyant (1h RSI<10/20 long, >80 short, %0.5/%0.5) 2020 ve 2023'te tasfiye; testte en kötü ara zarar −%39. En sık varyant günde 0.07 işlem. Kullanılamaz.
