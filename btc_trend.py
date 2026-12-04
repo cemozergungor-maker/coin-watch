@@ -375,8 +375,9 @@ def check_symbol(sym, cfg, state, tg, force_report):
     st = state.setdefault(sym, {})
     alert_tfs = cfg.get("timeframes", ["1h", "4h"])
     profiles = [pr for pr in cfg.get("signals", []) if pr.get("enabled") and sym in pr.get("symbols", ["BTCUSDT"])]
-    tfs = list(dict.fromkeys(alert_tfs + ["1h"] + [pr[k] for pr in profiles
-                                                   for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
+    status_min = cfg.get("status_interval_min", 0)
+    tfs = list(dict.fromkeys(alert_tfs + ["1h"] + (["15m"] if status_min else [])
+                             + [pr[k] for pr in profiles for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
     data = {tf: klines(sym, tf, 200) for tf in tfs}
     m15 = data["15m"][-3:] if data.get("15m") else klines(sym, "15m", 3)
     if any(v is None for v in data.values()):
@@ -448,6 +449,24 @@ def check_symbol(sym, cfg, state, tg, force_report):
                                           if (pos := st.get("sig", {}).get(pr["name"], {}).get("pos")) else "bekliyor")
                      for pr in profiles)
     log.info("%s %s | %s | %s", sym, p(price), dirs, sig)
+
+    # Kısa durum mesajı (her status_interval_min dakikalık mum kapanışında; işlem önerisi değil)
+    if status_min and "15m" in res:
+        a15 = res["15m"]
+        close_t = a15["candle"] + 15 * 60_000
+        if st.get("status_candle") != a15["candle"] and close_t % (status_min * 60_000) == 0:
+            K15 = a15["_K"]
+            n = status_min // 15
+            ref = K15[-n]["o"] if len(K15) >= n else K15[0]["o"]
+            d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
+            yon = " · ".join(f"{tf} {'▲' if res[tf]['st_dir'] == 1 else '▼'} {p(res[tf]['st'])}"
+                             for tf in sorted(res, key=bs_tf_min))
+            if tg.send(f"⏱ <b>{sym}</b> {p(price)} | son {status_min} dk {(a15['close'] - ref) / ref * 100:+.2f}% | "
+                       f"24s {(price - d0) / d0 * 100:+.2f}%\n"
+                       f"Supertrend: {yon}\n"
+                       f"RSI 15m {a15['rsi']:.0f} · 1h {res['1h']['rsi']:.0f} | {sig or 'sinyal profili yok'}\n"
+                       f"<i>Durum bilgisidir, işlem önerisi değildir.</i>") or tg.dry_run:
+                st["status_candle"] = a15["candle"]
 
     # Periyodik özet
     every = cfg.get("summary_interval_hours", 2) * 3600
