@@ -119,3 +119,7 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - 15m mumla yürütme, 1x kaldıraç, maliyet + funding, tasfiye modeli; A/T 2020–23'te seçildi, 2024–26 test, ayrıca her yıl ayrı hesap.
 - Sonuç: 24 varyantın 20'si en az bir yıl tasfiye. Testte çıtayı geçen 2 varyant (1h RSI<10/20 long, >80 short, %0.5/%0.5) 2020 ve 2023'te tasfiye; testte en kötü ara zarar −%39. En sık varyant günde 0.07 işlem. Kullanılamaz.
 - Stoplu ve kâr al'lı sürüm (`btc_rsi_stop_backtest.py`, `docs/RSI_STOPLU_TESTI.md`): K = stop %1/2/3/5 + kâr al %1/2/3/5/10, İ = stop + girişe stop + iz süren stop; parametre 2020–23'te seçildi. 48 varyant: eğitimde 8, testte 2 pozitif, medyan test −%39, yıllık ayrı hesaplarda en iyisi 4/7 pozitif yıl. Çıtayı geçen 0; günde en fazla 0.43 işlem.
+
+## 16. 15m durum mesajı ve 15 indikatörlü 15m sinyal (4 Aralık 2026)
+- Sinyal mesajına giriş/stop/TP çizgili grafik (PR #6) ve 15 dakikalık ⏱ durum mesajı (`status_interval_min`, PR #7) canlıda. Mesajlar coin_watch ile aynı bot/sohbete gidiyor (BTC_TELEGRAM_* boş).
+- Kullanıcı 'tüm indikatörlerle 15m long/short' istedi: `btc_ind15.py` (15 oy) + `btc_multi15_backtest.py`. 2020–2026, maliyet %0.14/işlem: 12 ayarın hepsi her yıl zararda; ort. net ≈ −maliyet (brüt kenar ~0). Canlı profil `multi 15m` eklendi ama kapalı; açılırsa mesajda backtest uyarısı çıkar.

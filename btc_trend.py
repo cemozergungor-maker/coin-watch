@@ -32,6 +32,7 @@ import requests
 
 from coin_watch import Telegram, load_env, fnum
 import btc_signals as bs
+import btc_ind15 as bi
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
@@ -299,22 +300,41 @@ def check_signals(sym, sc, st, tg, res, data):
             return
 
     # 2) Yeni sinyal: sadece yeni kapanan tetik mumunda
-    if st.get("sig_candle") == trig["candle"] or not trig["st_flip"]:
-        return
-    st["sig_candle"] = trig["candle"]
-    s = trig["st_dir"]
-    entry, atr = trig["close"], trig["atr"]
-    dist, sl, tp1, tp2 = bs.levels(s, entry, trig["st"], atr, sc)
     ftf = sc.get("filter_tf")
-    ctx = dict(trend_dir=trend["st_dir"], filter_dir=res[ftf]["st_dir"] if ftf and ftf in res else None,
-               close=entry, ema20=trig["ema20"], rsi=trig["rsi"], adx=trig["adx"], taker=trig["taker"],
-               risk_pct=dist / entry * 100)
-    reasons = bs.entry_reasons(s, ctx, sc)
-    if reasons:
-        if sc.get("notify_skipped", True):
-            tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
-                    f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
-        return
+    if sc.get("type") == "multi":   # 15 indikatörlü oylama (btc_ind15.py)
+        if st.get("sig_candle") == trig["candle"]:
+            return
+        st["sig_candle"] = trig["candle"]
+        a = bi.from_klines(trig["_K"])
+        vals, V = bi.indicators(a["t"], a["o"], a["h"], a["l"], a["c"], a["v"], a["tb"])
+        score, i = V.sum(1), len(a["c"]) - 1
+        s = bi.signal_at(score, vals["rsi"], trend["st_dir"], i, sc.get("score_thr", 9))
+        if not s:
+            return
+        entry, atr = trig["close"], vals["atr"][i]
+        dist, sl, tp1, tp2 = map(float, bs.levels(s, entry, float(vals["st"][i]), float(atr), sc))
+        detail = (f"Skor <b>{int(score[i]):+d}/15</b> (eşik ±{sc.get('score_thr', 9)}), {ttf} Supertrend aynı yönde\n"
+                  + "\n".join(bi.vote_lines(vals, V, i)) + "\n")
+        if sc.get("uyari"):
+            detail += f"⚠️ {sc['uyari']}\n"
+    else:
+        if st.get("sig_candle") == trig["candle"] or not trig["st_flip"]:
+            return
+        st["sig_candle"] = trig["candle"]
+        s = trig["st_dir"]
+        entry, atr = trig["close"], trig["atr"]
+        dist, sl, tp1, tp2 = bs.levels(s, entry, trig["st"], atr, sc)
+        ctx = dict(trend_dir=trend["st_dir"], filter_dir=res[ftf]["st_dir"] if ftf and ftf in res else None,
+                   close=entry, ema20=trig["ema20"], rsi=trig["rsi"], adx=trig["adx"], taker=trig["taker"],
+                   risk_pct=dist / entry * 100)
+        reasons = bs.entry_reasons(s, ctx, sc)
+        if reasons:
+            if sc.get("notify_skipped", True):
+                tg.send(f"ℹ️ {sym} {gtf} Supertrend {'yukarı' if s == 1 else 'aşağı'} döndü ama "
+                        f"{SIDE[s]} sinyali verilmedi: {', '.join(reasons)}.")
+            return
+        detail = (f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ADX {trig['adx'] or 0:.0f}, "
+                  f"alıcı payı %{trig['taker'] * 100:.0f}, ATR {p(atr)}\n")
 
     st["pos"] = dict(side=s, entry=entry, sl=sl, sl0=sl, tp1=tp1, tp2=tp2, tp1_r=sc.get("tp1_r", 1.5),
                      cost_pct=sc.get("cost_pct", 0.1),
@@ -325,8 +345,7 @@ def check_signals(sym, sc, st, tg, res, data):
             f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
             f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
             f"TP2:   <b>{p(tp2)}</b>  ({sc.get('tp2_r', 3.0)}R)\n\n"
-            f"{ttf} skor {trend['score']:+d}/{trend['n']}, {gtf} RSI {trig['rsi']:.1f}, ADX {trig['adx'] or 0:.0f}, "
-            f"alıcı payı %{trig['taker'] * 100:.0f}, ATR {p(atr)}\n"
+            + detail +
             f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
     path = None
     if sc.get("signal_chart", True):
@@ -378,7 +397,8 @@ def check_symbol(sym, cfg, state, tg, force_report):
     status_min = cfg.get("status_interval_min", 0)
     tfs = list(dict.fromkeys(alert_tfs + ["1h"] + (["15m"] if status_min else [])
                              + [pr[k] for pr in profiles for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
-    data = {tf: klines(sym, tf, 200) for tf in tfs}
+    long_tfs = {pr["trigger_tf"] for pr in profiles if pr.get("type") == "multi"}   # EMA200 + Ichimoku için uzun geçmiş
+    data = {tf: klines(sym, tf, 600 if tf in long_tfs else 200) for tf in tfs}
     m15 = data["15m"][-3:] if data.get("15m") else klines(sym, "15m", 3)
     if any(v is None for v in data.values()):
         return
