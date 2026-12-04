@@ -102,3 +102,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcı "bağımsız strateji üretemez misin, her şey matematik" dedi. `btc_strategy_gen.py`: 15 özellikten 1-3 koşullu, rastgele yön ve tutma süreli (10 sn–15 dk) 5.000 kural (4.695 farklı), yıl 1'de seçim, yıl 2-3'te test.
 - Günde ≥10 işlem açan 3.758 kuralın **hiçbiri eğitimde de testte de net kârlı değil**. En iyi brüt: eğitim +5.6 bp, test +3.4 bp; maliyet ~10 bp. Eğitimde en iyi 20: brüt +2.9 → testte +0.5 bp (seçim yanlılığı). Eğitim/test brüt sıra korelasyonu ρ≈0.46: örüntü kısmen tekrarlanıyor ama büyüklüğü maliyetin ~1/20'si.
 - Rapor: `docs/STRATEJI_URETICI_RAPORU.md`.
+
+## 13. Yavaş vadeler: 1h / 4h / 12h / 1d (4 Aralık 2026)
+- `btc_strategy_gen_slow.py`: 1 saatlik futures mum + gerçek funding (2020-01 → 2026-12), 23 özellik, 5.000 rastgele kural (4.672 farklı), eğitim 2020–2023, test 2024-01 sonrası. Maliyet 12 bp + funding.
+- Sonuç: **eğitimde en iyi 20'nin hiçbiri çıtayı geçmedi** (t ≥ 3, PF ≥ 1.2, her test yılı pozitif). En iyi 20: eğitim net +49.5 bp → test +2.5 bp/işlem. Seçilenlerin hepsi LONG: eğitim dönemindeki yükseliş eğilimini öğrenmişler; 2024'te (+%120) kazanıp 2025–26'da kaybediyorlar.
+- İpucu (kanıt değil): "funding düşükken long" temalı 2 kural her test yılında pozitif (net +52 bp t=2.0, 19 işlem/yıl; +25 bp t=1.3, 56 işlem/yıl). 20 aday arasında birinin t≈2 çıkması şansla da beklenir.
