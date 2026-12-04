@@ -15,6 +15,7 @@ on:
       - btc_bb_backtest.py
       - btc_bb_deep.py
       - btc_bb2_backtest.py
+      - btc_bb_1usd.py
       - .github/workflows/btc-scalp-backtest.yml
 
 permissions:
@@ -30,5 +31,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - name: Bollinger bantlar arasi
-        run: python -u btc_bb2_backtest.py
+      - name: Bollinger 1 dolar hedef
+        run: python -u btc_bb_1usd.py
