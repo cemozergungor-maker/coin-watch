@@ -58,6 +58,25 @@
       "cost_pct": 0.1,
       "min_risk_cost_mult": 4,
       "_not": "Backtest (365 gun, maliyet dahil): tum varyantlarda zararda (-14R). Kapali. Acmak icin enabled: true."
+    },
+    {
+      "name": "multi 15m",
+      "type": "multi",
+      "enabled": true,
+      "symbols": [
+        "BTCUSDT"
+      ],
+      "trend_tf": "1h",
+      "trigger_tf": "15m",
+      "score_thr": 11,
+      "min_stop_atr": 1.5,
+      "max_stop_atr": 3.0,
+      "tp1_r": 1.5,
+      "tp2_r": 3.0,
+      "cost_pct": 0.14,
+      "notify_skipped": false,
+      "uyari": "Backtest 2020-2026: her yil zararda (test 2024-26: 2128 islem, -499R). Deneysel, kanitsiz.",
+      "_not": "btc_multi15_backtest.py / docs/MULTI15_TESTI.md: 12 ayarin hepsi 7 yilin 7'sinde zararda. Acmak icin enabled: true."
     }
   ],
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",
