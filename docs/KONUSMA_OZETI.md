@@ -107,3 +107,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `btc_strategy_gen_slow.py`: 1 saatlik futures mum + gerçek funding (2020-01 → 2026-12), 23 özellik, 5.000 rastgele kural (4.672 farklı), eğitim 2020–2023, test 2024-01 sonrası. Maliyet 12 bp + funding.
 - Sonuç: **eğitimde en iyi 20'nin hiçbiri çıtayı geçmedi** (t ≥ 3, PF ≥ 1.2, her test yılı pozitif). En iyi 20: eğitim net +49.5 bp → test +2.5 bp/işlem. Seçilenlerin hepsi LONG: eğitim dönemindeki yükseliş eğilimini öğrenmişler; 2024'te (+%120) kazanıp 2025–26'da kaybediyorlar.
 - İpucu (kanıt değil): "funding düşükken long" temalı 2 kural her test yılında pozitif (net +52 bp t=2.0, 19 işlem/yıl; +25 bp t=1.3, 56 işlem/yıl). 20 aday arasında birinin t≈2 çıkması şansla da beklenir.
+
+## 14. Funding ipucunun ETH testi (4 Aralık 2026, ön kayıtlı)
+- `btc_funding_eth_test.py`: BTC'de bulunan 5 "funding düşükken long" kuralı hiç değiştirilmeden ETHUSDT 2020–2026'da test edildi; ölçüt veri görülmeden yazıldı.
+- **Doğrulanmadı.** Ana kural (funding < %5 → 12 saat long) ETH'de net −0.3 bp, t ≈ 0. Diğer 4 kural ETH'de +10…+20 bp, t 0.5–0.9 (anlamsız). BTC'de t 2–3 görünen sonuçlar seçim verisini içeriyor; 2024–26'da zayıflıyor.
+- Rapor: `docs/FUNDING_ETH_TESTI.md`. Bu tema kapandı; aynı kuralları başka isimle yeniden "keşfetme".

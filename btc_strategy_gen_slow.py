@@ -44,14 +44,14 @@ SEED = 11
 PASS_T, PASS_PF = 3.0, 1.2
 
 
-def load():
+def load(sym="BTCUSDT"):
     CACHE.mkdir(exist_ok=True)
-    f = CACHE / "BTCUSDT_1h_2020_2026-12-04.npz"
+    f = CACHE / f"{sym}_1h_2020_2026-12-04.npz"
     if f.exists():
         return dict(np.load(f))
     rows, s = [], START
     while s < END:
-        part = hl._get("/fapi/v1/klines", {"symbol": "BTCUSDT", "interval": "1h", "limit": 1500,
+        part = hl._get("/fapi/v1/klines", {"symbol": sym, "interval": "1h", "limit": 1500,
                                             "startTime": s, "endTime": END - 1})
         if not part:
             break
@@ -60,7 +60,7 @@ def load():
         time.sleep(0.3)
     fr, s = [], START - 86_400_000
     while s < END:
-        part = hl._get("/fapi/v1/fundingRate", {"symbol": "BTCUSDT", "startTime": s, "endTime": END, "limit": 1000})
+        part = hl._get("/fapi/v1/fundingRate", {"symbol": sym, "startTime": s, "endTime": END, "limit": 1000})
         if not part:
             break
         fr += [(int(x["fundingTime"]), float(x["fundingRate"])) for x in part]
