@@ -62,7 +62,7 @@
     {
       "name": "multi 15m",
       "type": "multi",
-      "enabled": false,
+      "enabled": true,
       "symbols": [
         "BTCUSDT"
       ],
