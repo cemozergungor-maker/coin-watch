@@ -481,7 +481,11 @@ def check_symbol(sym, cfg, state, tg, force_report):
         pos = st.get("sig", {}).get(pr["name"], {}).get("pos")
         if pos:
             tag = f"{pr['name']} {'L' if pos['side'] == 1 else 'S'}"
-            opened.append(tag)
+            s_, e_ = pos["side"], pos["entry"]
+            risk = abs(e_ - pos["sl0"]) or 1
+            opened.append(dict(name=pr["name"], side=s_, entry=e_, sl=pos["sl"], tp1=pos["tp1"], tp2=pos["tp2"],
+                               tp1_hit=pos.get("tp1_hit", False), pct=(price - e_) / e_ * 100 * s_,
+                               r=(price - e_) * s_ / risk))
             levels += [(pos["entry"], f"{tag} giriş", "#e6edf3"), (pos["sl"], f"{tag} stop", "#ef4444"),
                        (pos["tp1"], f"{tag} TP1", "#86efac"), (pos["tp2"], f"{tag} TP2", "#22c55e")]
     return dict(sym=sym, candle=a15["candle"], price=price, chg=(a15["close"] - ref) / ref * 100,
@@ -538,9 +542,14 @@ def send_status(rows, cfg, state, tg):
     mins = cfg.get("status_interval_min", 15)
     lines = [f"⏱ <b>Durum {when}</b> — son {mins} dk / 24s değişim, Supertrend yönü, RSI 15m"]
     for r in rows:
-        tag = ", ".join(r["opened"]) if r["opened"] else "bekliyor"
+        tag = " ".join(SIDE[o["side"]] for o in r["opened"]) if r["opened"] else "sinyal yok"
         lines.append(f"<b>{r['sym'].replace('USDT', '')}</b> {p(r['price'])} {r['chg']:+.2f}% / {r['chg24']:+.1f}% "
                      f"{r['dirs']} RSI {r['rsi']:.0f} · {tag}")
+        for o in r["opened"]:   # açık sinyalin ayrıntısı: giriş, anlık kâr/zarar, stop ve hedefler
+            lines.append(f"   ↳ {SIDE[o['side']]} açık ({o['name']}): giriş {p(o['entry'])} → "
+                         f"<b>{o['pct']:+.2f}% ({o['r']:+.1f}R)</b> | stop {p(o['sl'])}"
+                         f"{' (girişte)' if o['tp1_hit'] else ''} | TP1 {p(o['tp1'])}{' ✅' if o['tp1_hit'] else ''}"
+                         f" | TP2 {p(o['tp2'])}")
     lines.append("<i>Durum bilgisidir, işlem önerisi değildir.</i>")
     text = "\n".join(lines)
     path = None
