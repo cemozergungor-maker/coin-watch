@@ -306,14 +306,15 @@ def check_signals(sym, sc, st, tg, res, data):
             return
         st["sig_candle"] = trig["candle"]
         a = bi.from_klines(trig["_K"])
-        vals, V = bi.indicators(a["t"], a["o"], a["h"], a["l"], a["c"], a["v"], a["tb"])
+        vals, V = bi.indicators(a["t"], a["o"], a["h"], a["l"], a["c"], a["v"], a["tb"],
+                                patterns=sc.get("patterns", False))
         score, i = V.sum(1), len(a["c"]) - 1
         s = bi.signal_at(score, vals["rsi"], trend["st_dir"], i, sc.get("score_thr", 9))
         if not s:
             return
         entry, atr = trig["close"], vals["atr"][i]
         dist, sl, tp1, tp2 = map(float, bs.levels(s, entry, float(vals["st"][i]), float(atr), sc))
-        detail = (f"Skor <b>{int(score[i]):+d}/15</b> (eşik ±{sc.get('score_thr', 9)}), {ttf} Supertrend aynı yönde\n"
+        detail = (f"Skor <b>{int(score[i]):+d}/{V.shape[1]}</b> (eşik ±{sc.get('score_thr', 9)}), {ttf} Supertrend aynı yönde\n"
                   + "\n".join(bi.vote_lines(vals, V, i)) + "\n")
         if sc.get("uyari"):
             detail += f"⚠️ {sc['uyari']}\n"
@@ -395,13 +396,16 @@ def check_symbol(sym, cfg, state, tg, force_report):
     alert_tfs = cfg.get("timeframes", ["1h", "4h"])
     profiles = [pr for pr in cfg.get("signals", []) if pr.get("enabled") and sym in pr.get("symbols", ["BTCUSDT"])]
     status_min = cfg.get("status_interval_min", 0)
+    alerts = sym in cfg.get("alert_symbols", cfg["symbols"])    # uyarılar/özet sadece bu coinlerde
+    if not alerts:
+        alert_tfs = []
     tfs = list(dict.fromkeys(alert_tfs + ["1h"] + (["15m"] if status_min else [])
                              + [pr[k] for pr in profiles for k in ("trend_tf", "trigger_tf", "filter_tf") if pr.get(k)]))
     long_tfs = {pr["trigger_tf"] for pr in profiles if pr.get("type") == "multi"}   # EMA200 + Ichimoku için uzun geçmiş
     data = {tf: klines(sym, tf, 600 if tf in long_tfs else 200) for tf in tfs}
-    m15 = data["15m"][-3:] if data.get("15m") else klines(sym, "15m", 3)
     if any(v is None for v in data.values()):
-        return
+        return None
+    m15 = data["15m"][-3:] if data.get("15m") else (klines(sym, "15m", 3) if alerts else None)
     now_ms = time.time() * 1000
     price = max(data.values(), key=lambda K: K[-1]["t"])[-1]["c"]
     vwap = vwap_today(data["1h"])
@@ -431,6 +435,64 @@ def check_symbol(sym, cfg, state, tg, force_report):
         pst = st.setdefault("sig", {}).setdefault(pr["name"], {})
         check_signals(f"{sym} [{pr['name']}]", pr, pst, tg, res, data)
 
+    if alerts:
+        alert_checks(sym, cfg, st, tg, res, price, vwap, m15)
+
+    # Durum satırı (Actions loglarında sinyalin neden gelmediği görülsün)
+    dirs = " ".join(f"{tf}{'▲' if res[tf]['st_dir'] == 1 else '▼'}" for tf in sorted(res, key=lambda x: bs_tf_min(x)))
+    sig = " | ".join(f"{pr['name']}: " + (("açık " + ("LONG" if pos['side'] == 1 else "SHORT"))
+                                          if (pos := st.get("sig", {}).get(pr["name"], {}).get("pos")) else "bekliyor")
+                     for pr in profiles)
+    log.info("%s %s | %s | %s", sym, p(price), dirs, sig)
+
+    # Periyodik özet (sadece summary_symbols)
+    every = cfg.get("summary_interval_hours", 2) * 3600
+    if sym in cfg.get("summary_symbols", cfg["symbols"]) and (
+            force_report or time.time() - st.get("last_summary", 0) >= every):
+        d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
+        text = report_text(sym, price, {tf: res[tf] for tf in alert_tfs if tf in res}, (price - d0) / d0 * 100)
+        sig_txt = "".join(f"\n<b>Sinyal [{pr['name']}]</b> " + signal_status(st.get("sig", {}).get(pr["name"], {}))
+                          for pr in profiles)
+        text = text.replace("\n<i>Bilgi", sig_txt + "\n<i>Bilgi")
+        sent = False
+        if cfg.get("summary_chart", True) and "4h" in res:
+            path = make_chart(sym, res["4h"]["_K"], res["4h"], "4h")
+            if path and len(text) <= 1000:
+                sent = tg.send_photo(path, text)
+            elif path:
+                tg.send_photo(path, f"{sym} 4h")
+        if not sent:
+            sent = tg.send(text)
+        if sent or tg.dry_run:
+            st["last_summary"] = time.time()
+
+    # Ortak 15 dk durum mesajı için satır (main tüm coinleri tek mesajda toplar)
+    if not (status_min and "15m" in res):
+        return None
+    a15 = res["15m"]
+    if (a15["candle"] + 15 * 60_000) % (status_min * 60_000):
+        return None
+    K15 = a15["_K"]
+    n = status_min // 15
+    ref = K15[-n]["o"] if len(K15) >= n else K15[0]["o"]
+    d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
+    levels, opened = [], []
+    for pr in profiles:
+        pos = st.get("sig", {}).get(pr["name"], {}).get("pos")
+        if pos:
+            tag = f"{pr['name']} {'L' if pos['side'] == 1 else 'S'}"
+            opened.append(tag)
+            levels += [(pos["entry"], f"{tag} giriş", "#e6edf3"), (pos["sl"], f"{tag} stop", "#ef4444"),
+                       (pos["tp1"], f"{tag} TP1", "#86efac"), (pos["tp2"], f"{tag} TP2", "#22c55e")]
+    return dict(sym=sym, candle=a15["candle"], price=price, chg=(a15["close"] - ref) / ref * 100,
+                chg24=(price - d0) / d0 * 100, dirs=" ".join(f"{tf}{'▲' if res[tf]['st_dir'] == 1 else '▼'}"
+                                                            for tf in sorted(res, key=bs_tf_min)),
+                tfs="/".join(sorted(res, key=bs_tf_min)), rsi=a15["rsi"], opened=opened,
+                chart=(K15, a15, levels))
+
+
+def alert_checks(sym, cfg, st, tg, res, price, vwap, m15):
+    """Seviye kesişimi, sert hareket ve çöküş uyarıları."""
     # Canlı seviye kesişimleri
     lv = {}
     if "4h" in res:
@@ -463,65 +525,41 @@ def check_symbol(sym, cfg, state, tg, force_report):
                     f"Tasfiye dalgası olabilir. Araştırmada bu tür düşüşlerde 'çöküş alımı' (hedef +%2, "
                     f"en fazla 4 saat) test edilmiş ama kanıtlanmış değil. Sinyal değil, bilgi.")
 
-    # Durum satırı (Actions loglarında sinyalin neden gelmediği görülsün)
-    dirs = " ".join(f"{tf}{'▲' if res[tf]['st_dir'] == 1 else '▼'}" for tf in sorted(res, key=lambda x: bs_tf_min(x)))
-    sig = " | ".join(f"{pr['name']}: " + (("açık " + ("LONG" if pos['side'] == 1 else "SHORT"))
-                                          if (pos := st.get("sig", {}).get(pr["name"], {}).get("pos")) else "bekliyor")
-                     for pr in profiles)
-    log.info("%s %s | %s | %s", sym, p(price), dirs, sig)
 
-    # Kısa durum mesajı (her status_interval_min dakikalık mum kapanışında; işlem önerisi değil)
-    if status_min and "15m" in res:
-        a15 = res["15m"]
-        close_t = a15["candle"] + 15 * 60_000
-        if st.get("status_candle") != a15["candle"] and close_t % (status_min * 60_000) == 0:
-            K15 = a15["_K"]
-            n = status_min // 15
-            ref = K15[-n]["o"] if len(K15) >= n else K15[0]["o"]
-            d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
-            yon = " · ".join(f"{tf} {'▲' if res[tf]['st_dir'] == 1 else '▼'} {p(res[tf]['st'])}"
-                             for tf in sorted(res, key=bs_tf_min))
-            text = (f"⏱ <b>{sym}</b> {p(price)} | son {status_min} dk {(a15['close'] - ref) / ref * 100:+.2f}% | "
-                    f"24s {(price - d0) / d0 * 100:+.2f}%\n"
-                    f"Supertrend: {yon}\n"
-                    f"RSI 15m {a15['rsi']:.0f} · 1h {res['1h']['rsi']:.0f} | {sig or 'sinyal profili yok'}\n"
-                    f"<i>Durum bilgisidir, işlem önerisi değildir.</i>")
-            path = None
-            if cfg.get("status_chart", True):
-                levels = []   # açık sinyal varsa seviyeleri grafikte göster
-                for pr in profiles:
-                    pos = st.get("sig", {}).get(pr["name"], {}).get("pos")
-                    if pos:
-                        tag = f"{pr['name']} {'L' if pos['side'] == 1 else 'S'}"
-                        levels += [(pos["entry"], f"{tag} giriş", "#e6edf3"), (pos["sl"], f"{tag} stop", "#ef4444"),
-                                   (pos["tp1"], f"{tag} TP1", "#86efac"), (pos["tp2"], f"{tag} TP2", "#22c55e")]
-                try:
-                    path = make_chart(sym, K15, a15, "15m", levels=levels or None,
-                                      title=f"{sym} 15m — {p(price)} | Supertrend {p(a15['st'])}")
-                except Exception as e:  # grafik hatası durum mesajını engellemesin
-                    log.warning("durum grafiği çizilemedi: %s", e)
-            if (path and tg.send_photo(path, text)) or tg.send(text) or tg.dry_run:
-                st["status_candle"] = a15["candle"]
-
-    # Periyodik özet
-    every = cfg.get("summary_interval_hours", 2) * 3600
-    if force_report or time.time() - st.get("last_summary", 0) >= every:
-        d0 = data["1h"][-25]["c"] if len(data["1h"]) >= 25 else data["1h"][0]["c"]
-        text = report_text(sym, price, {tf: res[tf] for tf in alert_tfs if tf in res}, (price - d0) / d0 * 100)
-        sig_txt = "".join(f"\n<b>Sinyal [{pr['name']}]</b> " + signal_status(st.get("sig", {}).get(pr["name"], {}))
-                          for pr in profiles)
-        text = text.replace("\n<i>Bilgi", sig_txt + "\n<i>Bilgi")
-        sent = False
-        if cfg.get("summary_chart", True) and "4h" in res:
-            path = make_chart(sym, res["4h"]["_K"], res["4h"], "4h")
-            if path and len(text) <= 1000:
-                sent = tg.send_photo(path, text)
-            elif path:
-                tg.send_photo(path, f"{sym} 4h")
-        if not sent:
-            sent = tg.send(text)
-        if sent or tg.dry_run:
-            st["last_summary"] = time.time()
+def send_status(rows, cfg, state, tg):
+    """Tüm coinlerin 15 dk durumunu tek mesajda gönderir; grafik sadece status_chart_symbol için."""
+    if not rows:
+        return
+    candle = max(r["candle"] for r in rows)
+    if state.get("_status_candle") == candle:
+        return
+    rows = [r for r in rows if r["candle"] == candle]
+    when = datetime.fromtimestamp(candle / 1000 + 900, timezone.utc).astimezone().strftime("%H:%M")
+    mins = cfg.get("status_interval_min", 15)
+    lines = [f"⏱ <b>Durum {when}</b> — son {mins} dk / 24s değişim, Supertrend yönü, RSI 15m"]
+    for r in rows:
+        tag = ", ".join(r["opened"]) if r["opened"] else "bekliyor"
+        lines.append(f"<b>{r['sym'].replace('USDT', '')}</b> {p(r['price'])} {r['chg']:+.2f}% / {r['chg24']:+.1f}% "
+                     f"{r['dirs']} RSI {r['rsi']:.0f} · {tag}")
+    lines.append("<i>Durum bilgisidir, işlem önerisi değildir.</i>")
+    text = "\n".join(lines)
+    path = None
+    chart_sym = cfg.get("status_chart_symbol", "BTCUSDT")
+    cr = next((r for r in rows if r["sym"] == chart_sym), None)
+    if cfg.get("status_chart", True) and cr:
+        K15, a15, levels = cr["chart"]
+        try:
+            path = make_chart(chart_sym, K15, a15, "15m", levels=levels or None,
+                              title=f"{chart_sym} 15m — {p(cr['price'])} | Supertrend {p(a15['st'])}")
+        except Exception as e:  # grafik hatası durum mesajını engellemesin
+            log.warning("durum grafiği çizilemedi: %s", e)
+    sent = bool(path and len(text) <= 1000 and tg.send_photo(path, text))
+    if not sent:
+        sent = tg.send(text)
+        if path and sent:
+            tg.send_photo(path, f"{chart_sym} 15m")
+    if sent or tg.dry_run:
+        state["_status_candle"] = candle
 
 
 def load_state():
@@ -561,11 +599,18 @@ def main():
             state["_started"] = time.time()
     while True:
         t0 = time.time()
+        rows = []
         for sym in cfg["symbols"]:
             try:
-                check_symbol(sym, cfg, state, tg, force)
+                row = check_symbol(sym, cfg, state, tg, force)
+                if row:
+                    rows.append(row)
             except Exception as e:  # bir hata döngüyü durdurmasın
                 log.exception("%s hata: %s", sym, e)
+        try:
+            send_status(rows, cfg, state, tg)
+        except Exception as e:
+            log.exception("durum mesajı hata: %s", e)
         save_state(state)
         force = False
         if once:

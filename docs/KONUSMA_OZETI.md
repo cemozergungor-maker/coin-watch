@@ -123,3 +123,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 ## 16. 15m durum mesajı ve 15 indikatörlü 15m sinyal (4 Aralık 2026)
 - Sinyal mesajına giriş/stop/TP çizgili grafik (PR #6) ve 15 dakikalık ⏱ durum mesajı (`status_interval_min`, PR #7) canlıda. Mesajlar coin_watch ile aynı bot/sohbete gidiyor (BTC_TELEGRAM_* boş).
 - Kullanıcı 'tüm indikatörlerle 15m long/short' istedi: `btc_ind15.py` (15 oy) + `btc_multi15_backtest.py`. 2020–2026, maliyet %0.14/işlem: 12 ayarın hepsi her yıl zararda; ort. net ≈ −maliyet (brüt kenar ~0). Canlı profil `multi 15m` eklendi ama kapalı; açılırsa mesajda backtest uyarısı çıkar.
+
+## 17. Formasyonlar + top 10 coin (5 Aralık 2026)
+- Kullanıcı formasyon listesi verdi (dönüş/devam/kararsız); hepsi `btc_patterns.py`'de (8 mum + 21 grafik). `btc_ind15.indicators(patterns=True)` 2 oy ekler (17 oy).
+- 10 coin backtest (`docs/FORMASYON_TESTI.md`): hiçbir varyant hiçbir coinde testte pozitif değil; formasyon eklemek kaybı azalttı (−3042R → −1799R, daha az işlem) ama kâra çevirmedi. Tek başına çalışan formasyon yok.
+- Canlı: 10 coin, `multi 15m` formasyonlu eşik 13, uyarılı; uyarılar/özet sadece BTC; 15 dk durum tek mesajda + BTC grafiği (kullanıcı seçti).

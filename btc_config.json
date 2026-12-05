@@ -1,7 +1,23 @@
 {
   "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "BNBUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "DOGEUSDT",
+    "ADAUSDT",
+    "TRXUSDT",
+    "AVAXUSDT",
+    "LINKUSDT"
+  ],
+  "alert_symbols": [
     "BTCUSDT"
   ],
+  "summary_symbols": [
+    "BTCUSDT"
+  ],
+  "status_chart_symbol": "BTCUSDT",
   "check_interval_sec": 60,
   "summary_interval_hours": 2,
   "summary_chart": true,
@@ -65,19 +81,29 @@
       "type": "multi",
       "enabled": true,
       "symbols": [
-        "BTCUSDT"
+        "BTCUSDT",
+        "ETHUSDT",
+        "BNBUSDT",
+        "SOLUSDT",
+        "XRPUSDT",
+        "DOGEUSDT",
+        "ADAUSDT",
+        "TRXUSDT",
+        "AVAXUSDT",
+        "LINKUSDT"
       ],
       "trend_tf": "1h",
       "trigger_tf": "15m",
-      "score_thr": 11,
+      "score_thr": 13,
       "min_stop_atr": 1.5,
       "max_stop_atr": 3.0,
       "tp1_r": 1.5,
       "tp2_r": 3.0,
       "cost_pct": 0.14,
       "notify_skipped": false,
-      "uyari": "Backtest 2020-2026: her yil zararda (test 2024-26: 2128 islem, -499R). Deneysel, kanitsiz.",
-      "_not": "btc_multi15_backtest.py / docs/MULTI15_TESTI.md: 12 ayarin hepsi 7 yilin 7'sinde zararda. Acmak icin enabled: true."
+      "uyari": "Backtest 2024-26 (10 coin, formasyonlu): 10 coinin 10'unda zararda, toplam -1799R. Deneysel, kanitsiz.",
+      "_not": "btc_patterns_backtest.py / docs/FORMASYON_TESTI.md: 15 indikator + 2 formasyon oyu, esik 13 (BTC 2020-23'te secildi). Formasyonsuz -3042R, formasyonlu -1799R; tek basina calisan formasyon yok.",
+      "patterns": true
     }
   ],
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",
