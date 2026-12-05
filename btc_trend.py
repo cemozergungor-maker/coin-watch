@@ -314,10 +314,17 @@ def check_signals(sym, sc, st, tg, res, data):
             return
         entry, atr = trig["close"], vals["atr"][i]
         dist, sl, tp1, tp2 = map(float, bs.levels(s, entry, float(vals["st"][i]), float(atr), sc))
-        detail = (f"Skor <b>{int(score[i]):+d}/{V.shape[1]}</b> (eşik ±{sc.get('score_thr', 9)}), {ttf} Supertrend aynı yönde\n"
-                  + "\n".join(bi.vote_lines(vals, V, i)) + "\n")
+        rows, pat = bi.vote_rows(vals, V, i)
+        mk = lambda v: "↑" if v > 0 else "↓" if v < 0 else "·"
+        n_up, n_dn = sum(v > 0 for _, _, v in rows), sum(v < 0 for _, _, v in rows)
+        tbl = [f"{'İndikatör':<12}{'Değer':<15}Oy"] + [f"{n:<12}{val:<15}{mk(v)}" for n, val, v in rows]
+        detail = (f"📊 Skor <b>{int(score[i]):+d}/{V.shape[1]}</b> (eşik ±{sc.get('score_thr', 9)}) · "
+                  f"{n_up} yukarı / {n_dn} aşağı · {ttf} trend aynı yönde\n"
+                  f"<pre>{chr(10).join(tbl)}</pre>\n")
+        if pat:
+            detail += f"🧩 Formasyon: <b>{', '.join(pat[0]) if pat[0] else 'yok'}</b>\n"
         if sc.get("uyari"):
-            detail += f"⚠️ {sc['uyari']}\n"
+            detail += f"⚠️ <i>{sc['uyari']}</i>\n"
     else:
         if st.get("sig_candle") == trig["candle"] or not trig["st_flip"]:
             return
@@ -341,11 +348,13 @@ def check_signals(sym, sc, st, tg, res, data):
                      cost_pct=sc.get("cost_pct", 0.1),
                      t=trig["candle"] + (live[-1]["t"] - live[-2]["t"]), trig_candle=trig["candle"])
     filt = f", {ftf} filtreli" if ftf else ""
-    text = (f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b> ({gtf} tetik, {ttf} trend yönünde{filt})\n\n"
-            f"Giriş: <b>{p(entry)}</b>\n"
-            f"Stop:  <b>{p(sl)}</b>  ({dist / entry * 100:.2f}%)\n"
-            f"TP1:   <b>{p(tp1)}</b>  ({sc.get('tp1_r', 1.5)}R → stop girişe)\n"
-            f"TP2:   <b>{p(tp2)}</b>  ({sc.get('tp2_r', 3.0)}R)\n\n"
+    pct = lambda x: f"{(x - entry) / entry * 100:+.2f}%"
+    lv = [("Giriş", entry, ""), ("Stop", sl, pct(sl)), ("TP1", tp1, f"{pct(tp1)} {sc.get('tp1_r', 1.5)}R"),
+          ("TP2", tp2, f"{pct(tp2)} {sc.get('tp2_r', 3.0)}R")]
+    text = (f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b>\n"
+            f"<i>{gtf} tetik, {ttf} trend yönünde{filt}</i>\n"
+            f"<pre>{chr(10).join(f'{n:<6}{bi.num(x):>10}  {d}' for n, x, d in lv)}</pre>\n"
+            f"<i>TP1'de yarısı kapanır, stop girişe çekilir.</i>\n\n"
             + detail +
             f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
     path = None
@@ -540,17 +549,27 @@ def send_status(rows, cfg, state, tg):
     rows = [r for r in rows if r["candle"] == candle]
     when = datetime.fromtimestamp(candle / 1000 + 900, timezone.utc).astimezone().strftime("%H:%M")
     mins = cfg.get("status_interval_min", 15)
-    lines = [f"⏱ <b>Durum {when}</b> — son {mins} dk / 24s değişim, Supertrend yönü, RSI 15m"]
+    # Tablo: Telegram'da <pre> eş genişlikli yazı tipiyle hizalı görünür
+    arrow = lambda d: "↑" if d == "▲" else "↓"
+    tbl = [f"{'Coin':<5}{'Fiyat':>8}{mins:>5}dk{'24s':>6} 15m 1h RSI Sny"]
     for r in rows:
-        tag = " ".join(SIDE[o["side"]] for o in r["opened"]) if r["opened"] else "sinyal yok"
-        lines.append(f"<b>{r['sym'].replace('USDT', '')}</b> {p(r['price'])} {r['chg']:+.2f}% / {r['chg24']:+.1f}% "
-                     f"{r['dirs']} RSI {r['rsi']:.0f} · {tag}")
-        for o in r["opened"]:   # açık sinyalin ayrıntısı: giriş, anlık kâr/zarar, stop ve hedefler
-            lines.append(f"   ↳ {SIDE[o['side']]} açık ({o['name']}): giriş {p(o['entry'])} → "
-                         f"<b>{o['pct']:+.2f}% ({o['r']:+.1f}R)</b> | stop {p(o['sl'])}"
-                         f"{' (girişte)' if o['tp1_hit'] else ''} | TP1 {p(o['tp1'])}{' ✅' if o['tp1_hit'] else ''}"
-                         f" | TP2 {p(o['tp2'])}")
-    lines.append("<i>Durum bilgisidir, işlem önerisi değildir.</i>")
+        d = {x[:-1]: arrow(x[-1]) for x in r["dirs"].split()}
+        sig = "".join("L" if o["side"] == 1 else "S" for o in r["opened"]) or "-"
+        tbl.append(f"{r['sym'].replace('USDT', ''):<5}{bi.num(r['price']):>8}{r['chg']:>+7.2f}{r['chg24']:>+6.1f}"
+                   f"  {d.get('15m', ' ')}  {d.get('1h', ' ')}{r['rsi']:>4.0f}  {sig}")
+    lines = [f"⏱ <b>Durum {when}</b>", f"<pre>{chr(10).join(tbl)}</pre>"]
+    opened = [(r, o) for r in rows for o in r["opened"]]
+    if opened:   # açık sinyallerin ayrıntısı: giriş, anlık kâr/zarar, stop ve hedefler
+        lines.append("<b>Açık sinyaller</b>")
+        for r, o in opened:
+            lines.append(f"{SIDE[o['side']]} <b>{r['sym'].replace('USDT', '')}</b> · {o['pct']:+.2f}% "
+                         f"(<b>{o['r']:+.1f}R</b>){' · TP1 ✅' if o['tp1_hit'] else ''}\n"
+                         f"<code>giriş {bi.num(o['entry'])} │ stop {bi.num(o['sl'])} │ "
+                         f"TP1 {bi.num(o['tp1'])} │ TP2 {bi.num(o['tp2'])}</code>")
+    else:
+        lines.append("Açık sinyal yok.")
+    lines.append(f"<i>{mins}dk/24s: % değişim · ↑↓ Supertrend · Sny: L long, S short açık. "
+                 f"Durum bilgisidir, işlem önerisi değildir.</i>")
     text = "\n".join(lines)
     path = None
     chart_sym = cfg.get("status_chart_symbol", "BTCUSDT")

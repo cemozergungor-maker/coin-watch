@@ -190,28 +190,38 @@ def from_klines(K):
     return a
 
 
-def vote_lines(vals, V, i):
-    """Telegram için indikatör listesi (değer + oy)."""
-    show = [("Supertrend", vals["st"][i]), ("EMA20/50", f"{vals['ema20'][i]:,.0f}/{vals['ema50'][i]:,.0f}"),
-            ("EMA200", vals["ema200"][i]), ("MACD", f"{vals['macd'][i]:+.1f}"), ("RSI14", f"{vals['rsi'][i]:.1f}"),
-            ("StochRSI", f"K{vals['stoch_k'][i]:.0f}/D{vals['stoch_d'][i]:.0f}"),
-            ("Bollinger %b", f"{vals['pb'][i]:.2f}"),
-            ("ADX/DI", f"{vals['adx'][i]:.0f} (+{vals['pdi'][i]:.0f}/−{vals['mdi'][i]:.0f})"),
-            ("Ichimoku", f"bulut {vals['cloud_bot'][i]:,.0f}–{vals['cloud_top'][i]:,.0f}"),
-            ("VWAP (gün)", vals["vwap"][i]), ("OBV", "EMA20 üstü" if V[i, 10] > 0 else "EMA20 altı"),
-            ("Alıcı payı", f"%{vals['taker'][i] * 100:.0f}"), ("CCI20", f"{vals['cci'][i]:+.0f}"),
-            ("MFI14", f"{vals['mfi'][i]:.0f}"), ("Williams %R", f"{vals['wr'][i]:.0f}")]
+def num(x):
+    """Kısa fiyat biçimi (coin fiyatına göre ondalık)."""
+    x = float(x)
+    if not np.isfinite(x):
+        return "-"
+    a = abs(x)
+    return f"{x:,.0f}" if a >= 1000 else f"{x:.1f}" if a >= 100 else f"{x:.2f}" if a >= 1 else f"{x:.4f}"
+
+
+def vote_rows(vals, V, i):
+    """Telegram tablosu için (ad, değer, oy) satırları + (formasyon adları, formasyon oyu)."""
+    f = lambda k: vals[k][i]
+    rows = [("Supertrend", num(f("st"))), ("EMA20/50", f"{num(f('ema20'))}/{num(f('ema50'))}"),
+            ("EMA200", num(f("ema200"))), ("MACD", f"{f('macd'):+.3g}"), ("RSI14", f"{f('rsi'):.1f}"),
+            ("StochRSI", f"K{f('stoch_k'):.0f} D{f('stoch_d'):.0f}"), ("Bollinger%b", f"{f('pb'):.2f}"),
+            ("ADX/DI", f"{f('adx'):.0f} +{f('pdi'):.0f}/-{f('mdi'):.0f}"),
+            ("Ichimoku", f"{num(f('cloud_bot'))}-{num(f('cloud_top'))}"), ("VWAP", num(f("vwap"))),
+            ("OBV", "EMA20 üstü" if V[i, 10] > 0 else "EMA20 altı"), ("Alıcı payı", f"%{f('taker') * 100:.0f}"),
+            ("CCI20", f"{f('cci'):+.0f}"), ("MFI14", f"{f('mfi'):.0f}"), ("Williams%R", f"{f('wr'):.0f}")]
+    out = [(n, v, int(V[i, j])) for j, (n, v) in enumerate(rows)]
+    pat = None
     if V.shape[1] > len(NAMES):
-        pn = vals["pat_names"][i] if vals.get("pat_names") else []
-        show += [("Formasyon", ", ".join(pn) if pn else "yok"), ("", "")]
-    out = []
-    for j, (name, val) in enumerate(show):
-        if not name:
-            continue
-        if name == "Formasyon":
-            m = int(V[i, len(NAMES)] + V[i, len(NAMES) + 1])
-            out.append(f"{'▲' if m > 0 else '▼' if m < 0 else '–'} Formasyon: {val}")
-            continue
-        mark = "▲" if V[i, j] > 0 else "▼" if V[i, j] < 0 else "–"
-        out.append(f"{mark} {name}: {val:,.0f}" if isinstance(val, (float, np.floating)) else f"{mark} {name}: {val}")
+        names = vals["pat_names"][i] if vals.get("pat_names") else []
+        pat = (names, int(V[i, len(NAMES)] + V[i, len(NAMES) + 1]))
+    return out, pat
+
+
+def vote_lines(vals, V, i):
+    """Düz metin indikatör listesi (değer + oy)."""
+    rows, pat = vote_rows(vals, V, i)
+    mk = lambda v: "▲" if v > 0 else "▼" if v < 0 else "–"
+    out = [f"{mk(v)} {n}: {val}" for n, val, v in rows]
+    if pat:
+        out.append(f"{mk(pat[1])} Formasyon: {', '.join(pat[0]) if pat[0] else 'yok'}")
     return out
