@@ -14,8 +14,11 @@ Bilgi amaçlıdır; yatırım tavsiyesi değildir.
 """
 import numpy as np
 
+import btc_patterns as bp
+
 NAMES = ["Supertrend", "EMA20/50", "EMA200", "MACD", "RSI14", "StochRSI", "Bollinger %b", "ADX/DI",
          "Ichimoku", "VWAP (gün)", "OBV", "Alıcı payı", "CCI20", "MFI14", "Williams %R"]
+PAT_NAMES = ["Mum formasyonu", "Grafik formasyonu"]
 WARMUP = 260
 
 
@@ -79,8 +82,8 @@ def rsi(c, n=14):
     return np.r_[np.nan, r]
 
 
-def indicators(t, o, h, l, c, v, tb):
-    """Tüm indikatörler ve oyları. Dönüş: dict (değerler) ve oy matrisi V [N x 15]."""
+def indicators(t, o, h, l, c, v, tb, patterns=False):
+    """Tüm indikatörler ve oyları. Dönüş: dict (değerler) ve oy matrisi V [N x 15] (formasyonlarla N x 17)."""
     N = len(c)
     st_lvl, st_dir, atr = supertrend(h, l, c)
     e20, e50, e200 = ema(c, 20), ema(c, 50), ema(c, 200)
@@ -155,11 +158,17 @@ def indicators(t, o, h, l, c, v, tb):
             sgn(mfi > 50, mfi < 50),
             sgn(wr > -50, wr < -50),
         ]).astype(int)
+    pat_names = None
+    if patterns:
+        cv, cn = bp.candles(o, h, l, c, e20)
+        gv, gn = bp.chart(h, l, c, atr)
+        V = np.column_stack([V, cv, gv])
+        pat_names = [a + b for a, b in zip(cn, gn)]
     V[:WARMUP] = 0
     vals = dict(st=st_lvl, st_dir=st_dir, atr=atr, ema20=e20, ema50=e50, ema200=e200, macd=hist, rsi=r,
                 stoch_k=k, stoch_d=dd, bb_mid=mid, bb_up=mid + 2 * sd, bb_lo=mid - 2 * sd, pb=pb, adx=adx,
                 pdi=pdi, mdi=mdi, cloud_top=ctop, cloud_bot=cbot, vwap=vwap, obv=obv, taker=taker, cci=cci,
-                mfi=mfi, wr=wr)
+                mfi=mfi, wr=wr, pat_names=pat_names)
     return vals, V
 
 
@@ -192,8 +201,17 @@ def vote_lines(vals, V, i):
             ("VWAP (gün)", vals["vwap"][i]), ("OBV", "EMA20 üstü" if V[i, 10] > 0 else "EMA20 altı"),
             ("Alıcı payı", f"%{vals['taker'][i] * 100:.0f}"), ("CCI20", f"{vals['cci'][i]:+.0f}"),
             ("MFI14", f"{vals['mfi'][i]:.0f}"), ("Williams %R", f"{vals['wr'][i]:.0f}")]
+    if V.shape[1] > len(NAMES):
+        pn = vals["pat_names"][i] if vals.get("pat_names") else []
+        show += [("Formasyon", ", ".join(pn) if pn else "yok"), ("", "")]
     out = []
     for j, (name, val) in enumerate(show):
+        if not name:
+            continue
+        if name == "Formasyon":
+            m = int(V[i, len(NAMES)] + V[i, len(NAMES) + 1])
+            out.append(f"{'▲' if m > 0 else '▼' if m < 0 else '–'} Formasyon: {val}")
+            continue
         mark = "▲" if V[i, j] > 0 else "▼" if V[i, j] < 0 else "–"
         out.append(f"{mark} {name}: {val:,.0f}" if isinstance(val, (float, np.floating)) else f"{mark} {name}: {val}")
     return out

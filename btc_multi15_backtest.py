@@ -37,19 +37,21 @@ TP1_R, MAX_ATR, COST_PCT = 1.5, 3.0, 0.14
 YRS = list(range(2020, 2027))
 
 
-def load():
-    f = gs.CACHE / "BTCUSDT_15mv_2020_2026-12-04.npz"
+def load(sym="BTCUSDT"):
+    f = gs.CACHE / f"{sym}_15mv_2020_2026-12-04.npz"
     if f.exists():
         return dict(np.load(f))
     rows, s = [], gs.START - 30 * 86_400_000
     while s < gs.END:
-        part = hl._get("/fapi/v1/klines", {"symbol": "BTCUSDT", "interval": "15m", "limit": 1500,
+        part = hl._get("/fapi/v1/klines", {"symbol": sym, "interval": "15m", "limit": 1500,
                                             "startTime": s, "endTime": gs.END - 1})
         if not part:
             break
         rows += [(k[0], float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[5]), float(k[9])) for k in part]
         s = part[-1][0] + M15
         time.sleep(0.25)
+    if not rows:
+        return None
     a = np.array(rows)
     d = dict(t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5], tb=a[:, 6])
     np.savez(f, **d)
@@ -76,12 +78,15 @@ def trend_1h(D):
     return out
 
 
-def run(D, A, tr1, score, thr, min_atr, tp2_r, i0, i1):
+def run(D, A, tr1, score, thr, min_atr, tp2_r, i0, i1, up=None, dn=None):
     """[i0, i1) aralığında sinyal; dönüş: işlem listesi (giriş_t, yön, R, yüzde, kapanış sebebi)."""
     o, h, l, c, t = D["o"], D["h"], D["l"], D["c"], D["t"]
     st, sd, atr, r = A["st"], A["st_dir"], A["atr"], A["rsi"]
-    cross_up = (score >= thr) & (np.r_[0, score[:-1]] < thr) & (tr1 == 1) & (r < 75)
-    cross_dn = (score <= -thr) & (np.r_[0, score[:-1]] > -thr) & (tr1 == -1) & (r > 25)
+    if up is None:   # varsayılan: skor eşiği kesişimi; up/dn verilirse hazır giriş maskeleri kullanılır
+        up = (score >= thr) & (np.r_[0, score[:-1]] < thr)
+        dn = (score <= -thr) & (np.r_[0, score[:-1]] > -thr)
+    cross_up = up & (tr1 == 1) & (r < 75)
+    cross_dn = dn & (tr1 == -1) & (r > 25)
     cand = np.flatnonzero((cross_up | cross_dn) & (np.arange(len(c)) >= max(i0, bi.WARMUP)) & (np.arange(len(c)) < i1 - 1))
     out, free = [], -1
     for i in cand:
