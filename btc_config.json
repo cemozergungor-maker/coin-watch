@@ -23,6 +23,64 @@
   "summary_chart": true,
   "status_interval_min": 15,
   "status_chart": true,
+  "account_usdt": 130,
+  "risk_pct": 1.0,
+  "max_leverage": 3,
+  "min_order": {
+    "BTCUSDT": [
+      50,
+      0.001,
+      0.001
+    ],
+    "ETHUSDT": [
+      20,
+      0.001,
+      0.001
+    ],
+    "BNBUSDT": [
+      5,
+      0.01,
+      0.01
+    ],
+    "SOLUSDT": [
+      5,
+      0.01,
+      0.01
+    ],
+    "XRPUSDT": [
+      5,
+      0.1,
+      0.1
+    ],
+    "DOGEUSDT": [
+      5,
+      1,
+      1
+    ],
+    "ADAUSDT": [
+      5,
+      1,
+      1
+    ],
+    "TRXUSDT": [
+      5,
+      1,
+      1
+    ],
+    "AVAXUSDT": [
+      5,
+      1,
+      1
+    ],
+    "LINKUSDT": [
+      20,
+      0.01,
+      0.01
+    ]
+  },
+  "tp_touch_pct": 0.05,
+  "daily_summary_hour": 23,
+  "_not_hesap": "Sinyal mesajindaki pozisyon hesabi icin (bilgi): account_usdt, risk_pct, max_leverage. min_order: Binance vadeli [en kucuk tutar USDT, en kucuk miktar, adim], 6 Aralik 2026 exchangeInfo. tp_touch_pct: TP sayilmasi icin fiyatin seviyeyi gecmesi gereken pay (%). daily_summary_hour: gun sonu ozeti saati (Istanbul, :55).",
   "fast_move_pct_15m": 2.0,
   "fast_move_cooldown_min": 30,
   "level_cross_cooldown_min": 60,
@@ -101,9 +159,11 @@
       "tp2_r": 3.0,
       "cost_pct": 0.14,
       "notify_skipped": false,
-      "uyari": "Backtest 2024-26 (10 coin, formasyonlu): 10 coinin 10'unda zararda, toplam -1799R. Deneysel, kanitsiz.",
+      "uyari": "Backtest 2024-26 (10 coin, formasyon + 4h trend + ADX>=25 filtresi): 10 coinin 9'unda zararda, toplam -478R. Deneysel, kanitsiz.",
       "_not": "btc_patterns_backtest.py / docs/FORMASYON_TESTI.md: 15 indikator + 2 formasyon oyu, esik 13 (BTC 2020-23'te secildi). Formasyonsuz -3042R, formasyonlu -1799R; tek basina calisan formasyon yok.",
-      "patterns": true
+      "patterns": true,
+      "filter_tf": "4h",
+      "adx_min": 25
     }
   ],
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",
