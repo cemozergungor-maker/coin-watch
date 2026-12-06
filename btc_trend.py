@@ -546,7 +546,6 @@ def send_status(rows, cfg, state, tg):
     candle = max(r["candle"] for r in rows)
     if state.get("_status_candle") == candle:
         return
-    rows = [r for r in rows if r["candle"] == candle]
     when = datetime.fromtimestamp(candle / 1000 + 900, timezone.utc).astimezone().strftime("%H:%M")
     mins = cfg.get("status_interval_min", 15)
     # Tablo: Telegram'da <pre> eş genişlikli yazı tipiyle hizalı görünür
@@ -581,11 +580,10 @@ def send_status(rows, cfg, state, tg):
                               title=f"{chart_sym} 15m — {p(cr['price'])} | Supertrend {p(a15['st'])}")
         except Exception as e:  # grafik hatası durum mesajını engellemesin
             log.warning("durum grafiği çizilemedi: %s", e)
-    sent = bool(path and len(text) <= 1000 and tg.send_photo(path, text))
-    if not sent:
-        sent = tg.send(text)
-        if path and sent:
-            tg.send_photo(path, f"{chart_sym} 15m")
+    # Tablo her zaman ayrı metin mesajı: foto açıklamasında Telegram telefonda daraltıp kesiyor
+    sent = tg.send(text)
+    if path and sent:
+        tg.send_photo(path, f"{chart_sym} 15m")
     if sent or tg.dry_run:
         state["_status_candle"] = candle
 
