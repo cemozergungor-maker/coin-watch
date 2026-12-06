@@ -132,7 +132,7 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 ## 18. Karne, Telegram komutları, testnet multi, filtre testi (6 Aralık 2026)
 - Durum mesajı eksik görünüyordu: tablo foto açıklamasındaydı, Telegram telefonda daraltıyordu. Artık ayrı metin + ayrı grafik (PR #13).
 - Kapanan her sinyal `state[coin]["sig"][profil]["hist"]`'e yazılır; Pazar 21:00 (İstanbul) haftalık karne Telegram'a gider (`karne_hour`).
-- Komutlar ayrı botla: GitHub secret `TREND_TELEGRAM_BOT_TOKEN` (coin_watch/trader token'ıyla aynıysa kapalı). `/durum`, `/coin SOL`, `/karne`, `/yardim`; sadece `TELEGRAM_CHAT_ID` sohbetinden, 5 sn'de bir bakılır.
+- Komutlar aynı botta (kullanıcı ikinci botu reddetti): `/btc`, `/coin SOL`, `/karne`; coin_watch'la çakışmayan isimler. btc_trend getUpdates'i offset vermeden okur (mesajları onaylamaz, coin_watch 2 dk'da bir kendi offset'iyle onaylar), 5 sn'de bir bakar; cevaplanan son id `_cmd_seen`. Sadece `TELEGRAM_CHAT_ID` sohbetinden.
 - `btc_trader.py` `type: multi` profilini destekliyor; `trader.profile` = `multi 15m` (sadece testnet).
 - Filtre testi (`btc_filter_backtest.py`, `docs/FILTRE_TESTI.md`): 4h trend, ADX≥25, ikisi birden — kayıp azaldı (−1799R → −478R, işlem 17457 → 6522) ama 10 coinin 0'ı çıtayı geçti. Canlı ayar değiştirilmedi.
 
