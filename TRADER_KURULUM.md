@@ -60,11 +60,11 @@ Telegram olmadan acil durdurma: bot klasörüne `TRADER_STOP` adında boş bir d
 | Ayar | Varsayılan | Açıklama |
 |---|---|---|
 | `mode` | `testnet` | `testnet` veya `live` |
-| `profile` | `swing 4h/1h` | Hangi sinyal profili. Scalp backtestte zararda olduğu için önerilmez |
+| `profile` | `multi 15m` | Hangi sinyal profili: `multi 15m` (Telegram'daki 15m sinyalin aynısı, BTC) veya `swing 4h/1h`. İkisi de backtestte zararda: sadece testnet |
 | `risk_per_trade_pct` | 1.0 | Stop olursa bakiyenin kaybedilecek yüzdesi |
 | `max_leverage` | 3 | Kaldıraç üst sınırı |
 | `daily_loss_limit_pct` | 3.0 | Gün içinde bu kadar kayıpta yeni işlem durur (UTC günü) |
 | `max_trades_per_day` | 3 | Günlük en fazla işlem |
 
 ## Test
-`python tests_btc_trader.py` — sahte borsa ile 8 senaryo (TP1/TP2, borsada stop, ters dönüş, bilinmeyen pozisyon, filtreler, günlük limit, stop konamaması, küçük bakiye). Ağ bağlantısı gerekmez.
+`python tests_btc_trader.py` — sahte borsa ile 9 senaryo (multi 15m girişi ve trend dönüşü, TP1/TP2, borsada stop, ters dönüş, bilinmeyen pozisyon, filtreler, günlük limit, stop konamaması, küçük bakiye). Ağ bağlantısı gerekmez.

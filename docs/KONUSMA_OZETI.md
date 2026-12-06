@@ -128,3 +128,11 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcı formasyon listesi verdi (dönüş/devam/kararsız); hepsi `btc_patterns.py`'de (8 mum + 21 grafik). `btc_ind15.indicators(patterns=True)` 2 oy ekler (17 oy).
 - 10 coin backtest (`docs/FORMASYON_TESTI.md`): hiçbir varyant hiçbir coinde testte pozitif değil; formasyon eklemek kaybı azalttı (−3042R → −1799R, daha az işlem) ama kâra çevirmedi. Tek başına çalışan formasyon yok.
 - Canlı: 10 coin, `multi 15m` formasyonlu eşik 13, uyarılı; uyarılar/özet sadece BTC; 15 dk durum tek mesajda + BTC grafiği (kullanıcı seçti).
+
+## 18. Karne, Telegram komutları, testnet multi, filtre testi (6 Aralık 2026)
+- Durum mesajı eksik görünüyordu: tablo foto açıklamasındaydı, Telegram telefonda daraltıyordu. Artık ayrı metin + ayrı grafik (PR #13).
+- Kapanan her sinyal `state[coin]["sig"][profil]["hist"]`'e yazılır; Pazar 21:00 (İstanbul) haftalık karne Telegram'a gider (`karne_hour`).
+- Komutlar ayrı botla: GitHub secret `TREND_TELEGRAM_BOT_TOKEN` (coin_watch/trader token'ıyla aynıysa kapalı). `/durum`, `/coin SOL`, `/karne`, `/yardim`; sadece `TELEGRAM_CHAT_ID` sohbetinden, 5 sn'de bir bakılır.
+- `btc_trader.py` `type: multi` profilini destekliyor; `trader.profile` = `multi 15m` (sadece testnet).
+- Filtre testi (`btc_filter_backtest.py`, `docs/FILTRE_TESTI.md`): 4h trend, ADX≥25, ikisi birden — kayıp azaldı (−1799R → −478R, işlem 17457 → 6522) ama 10 coinin 0'ı çıtayı geçti. Canlı ayar değiştirilmedi.
+

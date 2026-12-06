@@ -57,6 +57,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           BTC_TELEGRAM_BOT_TOKEN: ${{ secrets.BTC_TELEGRAM_BOT_TOKEN }}
           BTC_TELEGRAM_CHAT_ID: ${{ secrets.BTC_TELEGRAM_CHAT_ID }}
+          TREND_TELEGRAM_BOT_TOKEN: ${{ secrets.TREND_TELEGRAM_BOT_TOKEN }}
           AUTO_RELAUNCH: ${{ inputs.auto }}
         run: python -u btc_trend.py --max-minutes 345
 
