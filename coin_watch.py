@@ -888,6 +888,7 @@ HELP = """🤖 <b>Komutlar</b>
 /stop &lt;yüzde&gt; [isim] — takip eden stop yüzdesini ayarla (0 = kapalı)
 /maliyet &lt;usd&gt; [isim] — maliyetini düzelt
 /yardim — bu liste
+/btc · /coin SOL · /karne — BTC + top 10 durum ve sinyal karnesi (btc_trend)
 <i>Not: Bot komutları bir sonraki kontrolde (en geç ~30 dk) okur.</i>"""
 
 
@@ -982,6 +983,8 @@ def process_commands(tg: Telegram, state: dict, tokens: list, cfg: dict) -> dict
                 st["pos_cost"] = val
                 st.pop("cost_estimated", None)
                 tg.send(f"✅ {t['name']} maliyeti {fmt_usd(val)} olarak ayarlandı.")
+        elif cmd in ("/btc", "/coin", "/karne"):
+            continue  # bunları btc_trend.py cevaplar (aynı bot)
         else:
             tg.send("Bilinmeyen komut. /yardim yaz.")
     return todo
