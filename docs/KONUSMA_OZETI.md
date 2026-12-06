@@ -136,3 +136,7 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `btc_trader.py` `type: multi` profilini destekliyor; `trader.profile` = `multi 15m` (sadece testnet).
 - Filtre testi (`btc_filter_backtest.py`, `docs/FILTRE_TESTI.md`): 4h trend, ADX≥25, ikisi birden — kayıp azaldı (−1799R → −478R, işlem 17457 → 6522) ama 10 coinin 0'ı çıtayı geçti. Canlı ayar değiştirilmedi.
 
+## 19. Pozisyon hesabı, TP payı, filtre canlıda, /alarm, gün sonu, fonlama arbitrajı (6 Aralık 2026)
+- Kullanıcı "tüm önerilerini uygula" dedi. Sinyal mesajına 130 USDT / %1 risk pozisyon satırı (en küçük emre takılırsa en küçük geçerli emir ve riski), TP ancak seviye %0.05 geçilince, `multi 15m`'e 4h trend + ADX≥25 filtresi (trader'da da), `/alarm BTC 47000` (1m iğneleriyle kontrol), her gün 23:55 gün sonu özeti.
+- Fonlama arbitrajı (`docs/FUNDING_ARB_TESTI.md`): hep açık L=1 test medyan %+2.9/yıl, 6/10 coin her test yılı pozitif; çıta (%3, 7/10) geçilmedi. 2021'de %+11–24, 2022'de SOL −%21 (baz). Funding filtreli sürüm %+1.8. 130 USDT ile yılda ~2 USDT.
+

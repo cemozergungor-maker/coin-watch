@@ -152,9 +152,9 @@ def multi_test():
     bot = T.Trader(c2, ex, tg)
     s = dict(t=1_000_000_000_000, close=60000, st_lvl=59400, st_prev_lvl=59300, dir=1, prev_dir=1, trend=1, adx=5)
     base = frames_factory(s)
-    bot.frames = lambda: {"15m": base()["1h"], "1h": base()["4h"]}
+    bot.frames = lambda: {"15m": base()["1h"], "1h": base()["4h"], "4h": base()["4h"]}
     calls = []
-    bot.multi_signal = lambda trig, trend: calls.append(1) or ((59400.0, 1, 400.0) if trend["st"][-1][1] == 1 else None)
+    bot.multi_signal = lambda trig, trend, F=None: calls.append(1) or ((59400.0, 1, 400.0) if trend["st"][-1][1] == 1 else None)
     bot.step()
     p = bot.st["pos"]
     assert p and p["side"] == 1 and ex.amt > 0, "multi sinyalde (ADX düşük olsa bile) long açmadı"

@@ -267,7 +267,7 @@ class Trader:
         if self.sc.get("type") == "multi":
             if self.st.get("sig_candle") != cand:
                 self.st["sig_candle"] = cand
-                sig = self.multi_signal(trig, trend)
+                sig = self.multi_signal(trig, trend, F)
                 if sig and not self.st["pos"]:
                     self.try_entry(sig, trig, trend, F, bal, avail)
         elif self.st.get("sig_candle") != cand and STt[-1] and STt[-2] and STt[-1][1] != STt[-2][1]:
@@ -281,7 +281,7 @@ class Trader:
                   if self.st["pos"] else ("DURAKLATILDI" if self.st["paused"] else "sinyal bekliyor")), bal)
         self.save()
 
-    def multi_signal(self, trig, trend):
+    def multi_signal(self, trig, trend, F=None):
         """multi 15m: indikatör (+formasyon) oy toplamı eşiği keserse (seviye, yön, ATR), yoksa None."""
         a = bi.from_klines(trig["K"])
         if len(a["c"]) <= bi.WARMUP:
@@ -290,6 +290,13 @@ class Trader:
                                 patterns=self.sc.get("patterns", False))
         i = len(a["c"]) - 1
         s = bi.signal_at(V.sum(1), vals["rsi"], trend["st"][-1][1], i, self.sc.get("score_thr", 9))
+        ftf = self.sc.get("filter_tf")   # btc_trend ile aynı gürültü filtreleri
+        if s and ftf and F and ftf in F and F[ftf]["st"][-1][1] != s:
+            log.info("multi sinyal %s filtresinde elendi", ftf)
+            s = 0
+        if s and self.sc.get("adx_min") and not vals["adx"][i] >= self.sc["adx_min"]:
+            log.info("multi sinyal ADX filtresinde elendi (%.0f)", vals["adx"][i])
+            s = 0
         if s:
             log.info("multi sinyal: skor %+d, yön %s", int(V.sum(1)[i]), "LONG" if s == 1 else "SHORT")
         return (float(vals["st"][i]), s, float(vals["atr"][i])) if s else None

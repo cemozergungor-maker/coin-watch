@@ -20,6 +20,7 @@ Yerelde:
     python btc_trend.py --dry-run --once
 """
 import json
+import math
 import logging
 import os
 import sys
@@ -252,7 +253,7 @@ def close_signal(st, tg, sym, reason, exit_price):
     stt["sum_r"] += r
     stt["win" if r > 0.05 else "loss" if r < -0.05 else "be"] += 1
     # Karne için kapanan sinyal kaydı (haftalık özet ve /karne komutu bunu okur)
-    st.setdefault("hist", []).append(dict(t=time.time(), side=s, r=round(r, 3), why=reason,
+    st.setdefault("hist", []).append(dict(t=time.time(), t_open=pos.get("t", 0) / 1000, side=s, r=round(r, 3), why=reason,
                                           pct=round((exit_price - pos["entry"]) / pos["entry"] * 100 * s, 3)))
     st["hist"] = st["hist"][-300:]
     wr = stt["win"] / stt["n"] * 100
@@ -261,7 +262,49 @@ def close_signal(st, tg, sym, reason, exit_price):
             f"Toplam: {stt['n']} sinyal, isabet %{wr:.0f}, toplam {stt['sum_r']:+.1f}R")
 
 
-def check_signals(sym, sc, st, tg, res, data):
+def sizing(sym, entry, dist, cfg):
+    """Hesap büyüklüğüne göre pozisyon önerisi (bilgi): miktar, tutar, kaldıraç; en küçük emre takılıyor mu."""
+    acc = cfg.get("account_usdt")
+    if not acc or not dist:
+        return ""
+    risk = acc * cfg.get("risk_pct", 1.0) / 100
+    lev = cfg.get("max_leverage", 3)
+    mn, min_qty, step = cfg.get("min_order", {}).get(sym, [5.0, 0.0, 0.0])
+    qty = risk / dist
+    if step:
+        qty = int(qty / step) * step
+    capped = qty * entry > acc * lev
+    if capped:
+        qty = acc * lev / entry
+        if step:
+            qty = int(qty / step) * step
+    min_n = max(mn, min_qty * entry)
+    coin = sym.replace("USDT", "")
+    q = f"{qty:.6g}"
+    if qty * entry < min_n or qty <= 0:
+        qmin = min_n / entry
+        if step:
+            qmin = math.ceil(qmin / step - 1e-9) * step
+        head = f"💼 <b>{acc:g} USDT, %{cfg.get('risk_pct', 1.0):g} risk ({risk:.2f} USDT):</b> "
+        if qmin * entry > acc * lev:
+            return head + f"AÇILAMAZ — en küçük emir {qmin * entry:.0f} USDT, {lev}x kaldıraçla bile bakiye yetmez."
+        return (head + f"bu risk en küçük emrin altında kalıyor. En küçük geçerli emir <code>{qmin:.6g} "
+                f"{sym.replace('USDT', '')}</code> ≈ {qmin * entry:.0f} USDT; stop olursa ≈ −{qmin * dist:.2f} USDT "
+                f"(%{qmin * dist / acc * 100:.1f} risk).")
+    real = qty * dist
+    return (f"💼 <b>{acc:g} USDT, %{cfg.get('risk_pct', 1.0):g} risk:</b> <code>{q} {coin}</code> ≈ {qty * entry:.0f} USDT, "
+            f"kaldıraç ≥{max(1, qty * entry / acc):.1f}x, stop olursa ≈ −{real:.2f} USDT"
+            + (f" (kaldıraç sınırı {lev}x yüzünden küçültüldü)" if capped else "") + ".")
+
+
+def tp_hit(favor, level, s, pct):
+    """TP'ye dokunmak yetmez: fiyat seviyeyi %pct kadar geçmeli (limit emrin dolması için temkin payı)."""
+    return (favor - level * (1 + s * pct / 100)) * s >= 0
+
+
+def check_signals(sym, sc, st, tg, res, data, cfg=None):
+    cfg = cfg or {}
+    tpp = cfg.get("tp_touch_pct", 0.0)
     ttf, gtf = sc.get("trend_tf", "4h"), sc.get("trigger_tf", "1h")
     if ttf not in res or gtf not in res:
         return
@@ -286,13 +329,13 @@ def check_signals(sym, sc, st, tg, res, data):
         if (adverse - pos["sl"]) * s <= 0:  # stop önce kontrol edilir (temkinli)
             close_signal(st, tg, sym, "başabaş stop" if pos.get("tp1_hit") else "STOP", pos["sl"])
             return
-        if not pos.get("tp1_hit") and (favor - pos["tp1"]) * s >= 0:
+        if not pos.get("tp1_hit") and tp_hit(favor, pos["tp1"], s, tpp):
             pos["tp1_hit"] = True
             pos["tp1_t"] = since[-1]["t"]
             pos["sl"] = pos["entry"]
             tg.send(f"🎯 <b>{sym} {SIDE[s]} TP1 geldi</b> ({p(pos['tp1'])})\n"
                     f"Stop girişe çekildi: {p(pos['entry'])}. Sıradaki hedef TP2 {p(pos['tp2'])}")
-        if (favor - pos["tp2"]) * s >= 0:
+        if tp_hit(favor, pos["tp2"], s, tpp):
             close_signal(st, tg, sym, "TP2 🎯🎯", pos["tp2"])
             return
         if pos["trig_candle"] != trig["candle"] and trig["st_dir"] == -s:
@@ -317,14 +360,23 @@ def check_signals(sym, sc, st, tg, res, data):
         s = bi.signal_at(score, vals["rsi"], trend["st_dir"], i, sc.get("score_thr", 9))
         if not s:
             return
+        # Gürültü filtreleri (docs/FILTRE_TESTI.md): üst zaman dilimi trendi ve ADX
+        ftf_ = sc.get("filter_tf")
+        if ftf_ and ftf_ in res and res[ftf_]["st_dir"] != s:
+            log.info("%s sinyal %s filtresinde elendi", sym, ftf_)
+            return
+        if sc.get("adx_min") and not vals["adx"][i] >= sc["adx_min"]:
+            log.info("%s sinyal ADX filtresinde elendi (%.0f)", sym, vals["adx"][i])
+            return
         entry, atr = trig["close"], vals["atr"][i]
         dist, sl, tp1, tp2 = map(float, bs.levels(s, entry, float(vals["st"][i]), float(atr), sc))
         rows, pat = bi.vote_rows(vals, V, i)
         mk = lambda v: "↑" if v > 0 else "↓" if v < 0 else "·"
         n_up, n_dn = sum(v > 0 for _, _, v in rows), sum(v < 0 for _, _, v in rows)
         tbl = [f"{'İndikatör':<12}{'Değer':<15}Oy"] + [f"{n:<12}{val:<15}{mk(v)}" for n, val, v in rows]
+        flt = f" · ADX {vals['adx'][i]:.0f} (≥{sc['adx_min']})" if sc.get("adx_min") else ""
         detail = (f"📊 Skor <b>{int(score[i]):+d}/{V.shape[1]}</b> (eşik ±{sc.get('score_thr', 9)}) · "
-                  f"{n_up} yukarı / {n_dn} aşağı · {ttf} trend aynı yönde\n"
+                  f"{n_up} yukarı / {n_dn} aşağı · {ttf} trend aynı yönde{flt}\n"
                   f"<pre>{chr(10).join(tbl)}</pre>\n")
         if pat:
             detail += f"🧩 Formasyon: <b>{', '.join(pat[0]) if pat[0] else 'yok'}</b>\n"
@@ -356,10 +408,12 @@ def check_signals(sym, sc, st, tg, res, data):
     pct = lambda x: f"{(x - entry) / entry * 100:+.2f}%"
     lv = [("Giriş", entry, ""), ("Stop", sl, pct(sl)), ("TP1", tp1, f"{pct(tp1)} {sc.get('tp1_r', 1.5)}R"),
           ("TP2", tp2, f"{pct(tp2)} {sc.get('tp2_r', 3.0)}R")]
+    size = sizing(sym.split()[0], entry, dist, cfg)
     text = (f"🚨 <b>{sym} {SIDE[s]} SİNYALİ</b>\n"
             f"<i>{gtf} tetik, {ttf} trend yönünde{filt}</i>\n"
             f"<pre>{chr(10).join(f'{n:<6}{bi.num(x):>10}  {d}' for n, x, d in lv)}</pre>\n"
-            f"<i>TP1'de yarısı kapanır, stop girişe çekilir.</i>\n\n"
+            f"<i>TP1'de yarısı kapanır, stop girişe çekilir.</i>\n"
+            + (size + "\n" if size else "") + "\n"
             + detail +
             f"<i>Otomatik sinyaldir, yatırım tavsiyesi değildir. Pozisyon büyüklüğü ve risk senin kararın.</i>")
     path = None
@@ -447,7 +501,7 @@ def check_symbol(sym, cfg, state, tg, force_report):
 
     for pr in profiles:
         pst = st.setdefault("sig", {}).setdefault(pr["name"], {})
-        check_signals(f"{sym} [{pr['name']}]", pr, pst, tg, res, data)
+        check_signals(f"{sym} [{pr['name']}]", pr, pst, tg, res, data, cfg)
 
     if alerts:
         alert_checks(sym, cfg, st, tg, res, price, vwap, m15)
@@ -647,7 +701,107 @@ def weekly_karne(state, cfg, tg):
 
 
 # Aynı bot coin_watch ile paylaşılıyor: isimler coin_watch komutlarıyla çakışmaz (coin_watch bunları yok sayar)
-BTC_CMDS = ("/btc", "/coin", "/karne")
+BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm")
+ALARM_HELP = ("Kullanım:\n/alarm BTC 47000 — fiyat bu seviyeye gelince haber ver\n/alarm — kurulu alarmlar\n"
+              "/alarm sil 2 — 2 numaralı alarmı sil (/alarm sil hepsi)")
+
+
+def alarm_command(args, state, cfg, rows, tg):
+    """/alarm [COIN SEVİYE | sil N | sil hepsi]. Yön kurulurken belirlenir (seviye fiyatın üstündeyse yukarı)."""
+    al = state.setdefault("_alarms", [])
+    if not args:
+        if not al:
+            tg.send("Kurulu alarm yok.\n" + ALARM_HELP)
+            return
+        tg.send("🔔 <b>Alarmlar</b>\n" + "\n".join(
+            f"{k}. {a['sym'].replace('USDT', '')} {'↑' if a['dir'] == 1 else '↓'} {p(a['level'])}" for k, a in enumerate(al, 1)))
+        return
+    if args[0].lower() == "sil":
+        if len(args) > 1 and args[1].lower() == "hepsi":
+            n = len(al); al.clear()
+            tg.send(f"🗑️ {n} alarm silindi.")
+        elif len(args) > 1 and args[1].isdigit() and 1 <= int(args[1]) <= len(al):
+            a = al.pop(int(args[1]) - 1)
+            tg.send(f"🗑️ Silindi: {a['sym'].replace('USDT', '')} {p(a['level'])}")
+        else:
+            tg.send(ALARM_HELP)
+        return
+    sym = args[0].upper().replace("USDT", "") + "USDT"
+    level = fnum(args[1].replace(",", "."), None) if len(args) > 1 else None
+    r = next((x for x in rows if x["sym"] == sym), None)
+    if not r or not level or level <= 0:
+        tg.send(ALARM_HELP + "\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
+        return
+    if len(al) >= 30:
+        tg.send("En fazla 30 alarm kurulabilir. /alarm sil ile yer aç.")
+        return
+    d = 1 if level > r["price"] else -1
+    al.append(dict(sym=sym, level=level, dir=d, t=time.time()))
+    tg.send(f"🔔 Alarm kuruldu: {sym.replace('USDT', '')} {'yukarı' if d == 1 else 'aşağı'} {p(level)} "
+            f"(şu an {p(r['price'])}, fark {(level - r['price']) / r['price'] * 100:+.2f}%)")
+
+
+def check_alarms(state, rows, tg):
+    """Her döngüde (~1 dk): alarm kurulduktan sonra açılan 1m mumların iğnesi dahil seviyeye değildiyse
+    haber verir ve alarmı siler."""
+    al = state.get("_alarms") or []
+    if not al:
+        return
+    by = {r["sym"]: r for r in rows}
+    m1 = {sym: klines(sym, "1m", 3) or [] for sym in {a["sym"] for a in al}}
+    keep = []
+    for a in al:
+        r = by.get(a["sym"])
+        if r:
+            K = [k for k in m1[a["sym"]] if k["t"] >= a["t"] * 1000]
+            hi = max([k["h"] for k in K] + [r["price"]])
+            lo = min([k["l"] for k in K] + [r["price"]])
+            if (a["dir"] == 1 and hi >= a["level"]) or (a["dir"] == -1 and lo <= a["level"]):
+                if tg.send(f"🔔 <b>{a['sym']} {p(a['level'])} seviyesine geldi</b> "
+                           f"({'yukarı' if a['dir'] == 1 else 'aşağı'}) — şu an {p(r['price'])}") or tg.dry_run:
+                    continue
+        keep.append(a)
+    state["_alarms"] = keep
+
+
+def daily_text(state, cfg, rows, day):
+    """Gün sonu: bugün açılan / kapanan sinyaller, günün toplam R'si, hâlâ açık olanlar (anlık R)."""
+    tz = ZoneInfo("Europe/Istanbul")
+    same = lambda ts: datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d") == day
+    opened, closed = 0, []
+    for sym in cfg["symbols"]:
+        for name, pst in state.get(sym, {}).get("sig", {}).items():
+            for h in pst.get("hist", []):
+                opened += bool(h.get("t_open")) and same(h["t_open"])
+                if same(h["t"]):
+                    closed.append((sym.replace("USDT", ""), h))
+            pos = pst.get("pos")
+            if pos and same(pos["t"] / 1000):
+                opened += 1
+    lines = [f"🌙 <b>Gün sonu — {day}</b>", f"Bugün açılan sinyal: <b>{opened}</b>, kapanan: <b>{len(closed)}</b>"]
+    if closed:
+        R = sum(h["r"] for _, h in closed)
+        tbl = [f"{'Coin':<5}{'Yön':<6}{'Sonuç':>7}  Sebep"] + [
+            f"{c:<5}{'LONG' if h['side'] == 1 else 'SHORT':<6}{h['r']:>+6.2f}R  {h['why'][:18]}" for c, h in closed]
+        lines += [f"<pre>{chr(10).join(tbl)}</pre>", f"Günün toplamı: <b>{R:+.2f}R</b> (maliyet dahil)"]
+    still = [(r, o) for r in rows for o in r["opened"]]
+    if still:
+        lines.append("<b>Hâlâ açık</b>")
+        lines += [signal_card(r, o) for r, o in still]
+    lines.append("<i>Bilgi amaçlıdır, yatırım tavsiyesi değildir.</i>")
+    return "\n".join(lines)
+
+
+def daily_summary(state, cfg, rows, tg):
+    """Her gün daily_summary_hour:55'te (İstanbul) bir kez."""
+    h = cfg.get("daily_summary_hour")
+    if h is None:
+        return
+    now = datetime.now(ZoneInfo("Europe/Istanbul"))
+    day = now.strftime("%Y-%m-%d")
+    if (now.hour, now.minute) >= (h, 55) and state.get("_daily_day") != day:
+        if tg.send(daily_text(state, cfg, rows, day)) or tg.dry_run:
+            state["_daily_day"] = day
 
 
 def coin_message(r, tg):
@@ -702,6 +856,8 @@ def handle_commands(tg, state, cfg, rows, shared):
                 tg.send("Kullanım: /coin SOL\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
         elif c == "/karne":
             tg.send(karne_text(state, cfg))
+        elif c == "/alarm":
+            alarm_command(parts[1:], state, cfg, rows, tg)
 
 
 def load_state():
@@ -756,10 +912,12 @@ def main():
             send_status(rows, cfg, state, tg)
         except Exception as e:
             log.exception("durum mesajı hata: %s", e)
-        try:
-            weekly_karne(state, cfg, tg)
-        except Exception as e:
-            log.exception("karne hata: %s", e)
+        for fn in (lambda: weekly_karne(state, cfg, tg), lambda: daily_summary(state, cfg, rows, tg),
+                   lambda: check_alarms(state, rows, tg)):
+            try:
+                fn()
+            except Exception as e:
+                log.exception("karne/özet/alarm hata: %s", e)
         save_state(state)
         force = False
         if once:
