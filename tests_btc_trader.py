@@ -46,7 +46,8 @@ class TG:
     def send(self, t): self.msgs.append(t); print("  TG:", t.replace("\n", " | ")[:230]); return True
 
 
-cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_config.json")))
+cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_config.json"), encoding="utf-8"))
+cfg["trader"]["profile"] = "swing 4h/1h"   # senaryolar swing için yazıldı; multi ayrı test edilir
 
 
 def frames_factory(state):
@@ -140,4 +141,32 @@ for n, f in [("Long → TP1 → TP2", sc_long_tp), ("Long → borsada stop", sc_
              ("Bilinmeyen pozisyon", sc_unknown), ("Filtreler", sc_filters), ("Günlük zarar limiti", sc_daily),
              ("Stop konamadı", sc_stop_fail), ("Küçük bakiye", sc_small_balance)]:
     run(n, f)
+
+
+def multi_test():
+    """multi 15m profili: sinyal oylamadan gelir (filtre yok), 1h trend dönünce kapanır."""
+    print("\n=== multi 15m → giriş → 1h trend dönüşü")
+    if T.STATE_PATH.exists(): T.STATE_PATH.unlink()
+    c2 = json.loads(json.dumps(cfg)); c2["trader"]["profile"] = "multi 15m"
+    ex, tg = FakeEx(), TG()
+    bot = T.Trader(c2, ex, tg)
+    s = dict(t=1_000_000_000_000, close=60000, st_lvl=59400, st_prev_lvl=59300, dir=1, prev_dir=1, trend=1, adx=5)
+    base = frames_factory(s)
+    bot.frames = lambda: {"15m": base()["1h"], "1h": base()["4h"]}
+    calls = []
+    bot.multi_signal = lambda trig, trend: calls.append(1) or ((59400.0, 1, 400.0) if trend["st"][-1][1] == 1 else None)
+    bot.step()
+    p = bot.st["pos"]
+    assert p and p["side"] == 1 and ex.amt > 0, "multi sinyalde (ADX düşük olsa bile) long açmadı"
+    bot.step()
+    assert len(calls) == 1, "aynı mumda sinyal tekrar hesaplandı"
+    s["trend"] = -1; new_candle(s); bot.step()
+    assert bot.st["pos"] is None and ex.amt == 0, "1h trend dönünce kapanmadı"
+    print("  OK multi: açtı, aynı mumda tekrar bakmadı, trend dönüşünde kapattı")
+    # gerçek oylama fonksiyonu: kısa veride sinyal üretmemeli
+    assert T.Trader.multi_signal(bot, base()["1h"], base()["4h"]) is None
+    print("  OK kısa veride multi_signal None")
+
+
+multi_test()
 print("\nTÜM SENARYOLAR GEÇTİ")

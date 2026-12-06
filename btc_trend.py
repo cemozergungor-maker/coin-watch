@@ -27,6 +27,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -250,6 +251,10 @@ def close_signal(st, tg, sym, reason, exit_price):
     stt["n"] += 1
     stt["sum_r"] += r
     stt["win" if r > 0.05 else "loss" if r < -0.05 else "be"] += 1
+    # Karne için kapanan sinyal kaydı (haftalık özet ve /karne komutu bunu okur)
+    st.setdefault("hist", []).append(dict(t=time.time(), side=s, r=round(r, 3), why=reason,
+                                          pct=round((exit_price - pos["entry"]) / pos["entry"] * 100 * s, 3)))
+    st["hist"] = st["hist"][-300:]
     wr = stt["win"] / stt["n"] * 100
     tg.send(f"🏁 <b>{sym} {SIDE[s]} kapandı</b> — {reason}\n"
             f"Giriş {p(pos['entry'])} → Çıkış {p(exit_price)}  |  Net sonuç <b>{r:+.2f}R</b> (maliyet dahil)\n"
@@ -479,8 +484,7 @@ def check_symbol(sym, cfg, state, tg, force_report):
     if not (status_min and "15m" in res):
         return None
     a15 = res["15m"]
-    if (a15["candle"] + 15 * 60_000) % (status_min * 60_000):
-        return None
+    due = not (a15["candle"] + 15 * 60_000) % (status_min * 60_000)   # durum mesajı zamanı mı
     K15 = a15["_K"]
     n = status_min // 15
     ref = K15[-n]["o"] if len(K15) >= n else K15[0]["o"]
@@ -497,7 +501,7 @@ def check_symbol(sym, cfg, state, tg, force_report):
                                r=(price - e_) * s_ / risk))
             levels += [(pos["entry"], f"{tag} giriş", "#e6edf3"), (pos["sl"], f"{tag} stop", "#ef4444"),
                        (pos["tp1"], f"{tag} TP1", "#86efac"), (pos["tp2"], f"{tag} TP2", "#22c55e")]
-    return dict(sym=sym, candle=a15["candle"], price=price, chg=(a15["close"] - ref) / ref * 100,
+    return dict(sym=sym, due=due, candle=a15["candle"], price=price, chg=(a15["close"] - ref) / ref * 100,
                 chg24=(price - d0) / d0 * 100, dirs=" ".join(f"{tf}{'▲' if res[tf]['st_dir'] == 1 else '▼'}"
                                                             for tf in sorted(res, key=bs_tf_min)),
                 tfs="/".join(sorted(res, key=bs_tf_min)), rsi=a15["rsi"], opened=opened,
@@ -540,12 +544,28 @@ def alert_checks(sym, cfg, st, tg, res, price, vwap, m15):
 
 
 def send_status(rows, cfg, state, tg):
-    """Tüm coinlerin 15 dk durumunu tek mesajda gönderir; grafik sadece status_chart_symbol için."""
+    """Tüm coinlerin 15 dk durumunu tek mesajda gönderir (her çeyrekte bir kez)."""
+    rows = [r for r in rows if r.get("due")]
     if not rows:
         return
     candle = max(r["candle"] for r in rows)
     if state.get("_status_candle") == candle:
         return
+    if status_message(rows, cfg, tg) or tg.dry_run:
+        state["_status_candle"] = candle
+
+
+def signal_card(r, o):
+    """Açık sinyal kartı: yön, coin, anlık kâr/zarar, giriş/stop/hedefler."""
+    return (f"{SIDE[o['side']]} <b>{r['sym'].replace('USDT', '')}</b> · {o['pct']:+.2f}% "
+            f"(<b>{o['r']:+.1f}R</b>){' · TP1 ✅' if o['tp1_hit'] else ''}\n"
+            f"<code>giriş {bi.num(o['entry'])} │ stop {bi.num(o['sl'])} │ "
+            f"TP1 {bi.num(o['tp1'])} │ TP2 {bi.num(o['tp2'])}</code>")
+
+
+def status_message(rows, cfg, tg):
+    """Durum tablosu (ayrı metin) + status_chart_symbol grafiği. Dönüş: metin gönderildi mi."""
+    candle = max(r["candle"] for r in rows)
     when = datetime.fromtimestamp(candle / 1000 + 900, timezone.utc).astimezone().strftime("%H:%M")
     mins = cfg.get("status_interval_min", 15)
     # Tablo: Telegram'da <pre> eş genişlikli yazı tipiyle hizalı görünür
@@ -561,10 +581,7 @@ def send_status(rows, cfg, state, tg):
     if opened:   # açık sinyallerin ayrıntısı: giriş, anlık kâr/zarar, stop ve hedefler
         lines.append("<b>Açık sinyaller</b>")
         for r, o in opened:
-            lines.append(f"{SIDE[o['side']]} <b>{r['sym'].replace('USDT', '')}</b> · {o['pct']:+.2f}% "
-                         f"(<b>{o['r']:+.1f}R</b>){' · TP1 ✅' if o['tp1_hit'] else ''}\n"
-                         f"<code>giriş {bi.num(o['entry'])} │ stop {bi.num(o['sl'])} │ "
-                         f"TP1 {bi.num(o['tp1'])} │ TP2 {bi.num(o['tp2'])}</code>")
+            lines.append(signal_card(r, o))
     else:
         lines.append("Açık sinyal yok.")
     lines.append(f"<i>{mins}dk/24s: % değişim · ↑↓ Supertrend · Sny: L long, S short açık. "
@@ -584,8 +601,98 @@ def send_status(rows, cfg, state, tg):
     sent = tg.send(text)
     if path and sent:
         tg.send_photo(path, f"{chart_sym} 15m")
-    if sent or tg.dry_run:
-        state["_status_candle"] = candle
+    return sent
+
+
+def karne_text(state, cfg, days=7):
+    """Kapanan sinyallerin karnesi: son `days` gün coin bazında + tüm zamanlar (maliyet dahil R)."""
+    since = time.time() - days * 86400
+    rows, tot_all = [], {"n": 0, "win": 0, "R": 0.0}
+    for sym in cfg["symbols"]:
+        for name, pst in state.get(sym, {}).get("sig", {}).items():
+            stt = pst.get("stats") or {}
+            tot_all["n"] += stt.get("n", 0)
+            tot_all["win"] += stt.get("win", 0)
+            tot_all["R"] += stt.get("sum_r", 0.0)
+            h = [x for x in pst.get("hist", []) if x["t"] >= since]
+            if h:
+                R = [x["r"] for x in h]
+                rows.append((sym.replace("USDT", ""), name, len(R), sum(r > 0.05 for r in R), sum(R)))
+    lines = [f"📒 <b>Sinyal karnesi — son {days} gün</b>"]
+    if rows:
+        n, w, R = sum(x[2] for x in rows), sum(x[3] for x in rows), sum(x[4] for x in rows)
+        tbl = [f"{'Coin':<5}{'Profil':<11}{'İşl':>4}{'İsb':>5}{'Top R':>7}"]
+        tbl += [f"{c:<5}{nm[:10]:<11}{k:>4}{f'%{ww / k * 100:.0f}':>5}{rr:>+7.1f}"
+                for c, nm, k, ww, rr in sorted(rows, key=lambda x: -x[4])]
+        tbl.append(f"{'TOPLAM':<16}{n:>4}{f'%{w / n * 100:.0f}':>5}{R:>+7.1f}")
+        lines.append(f"<pre>{chr(10).join(tbl)}</pre>")
+        lines.append(f"İşlem başı ort. <b>{R / n:+.2f}R</b>. 1R = işlem başına göze alınan risk "
+                     f"(ör. 130 USDT'nin %1'i ≈ 1.3 USDT).")
+    else:
+        lines.append("Bu dönemde kapanan sinyal yok.")
+    if tot_all["n"]:
+        lines.append(f"Tüm zamanlar: {tot_all['n']} sinyal, isabet %{tot_all['win'] / tot_all['n'] * 100:.0f}, "
+                     f"toplam <b>{tot_all['R']:+.1f}R</b>")
+    lines.append("<i>Gerçek zamanlı sinyal sonucu, maliyet (%0.14) dahil. Bilgi amaçlıdır, yatırım tavsiyesi değildir.</i>")
+    return "\n".join(lines)
+
+
+def weekly_karne(state, cfg, tg):
+    """Pazar 21:00'den sonra (İstanbul) haftada bir karne gönderir."""
+    now = datetime.now(ZoneInfo("Europe/Istanbul"))
+    week = now.strftime("%G-%V")
+    if now.weekday() == 6 and now.hour >= cfg.get("karne_hour", 21) and state.get("_karne_week") != week:
+        if tg.send(karne_text(state, cfg)) or tg.dry_run:
+            state["_karne_week"] = week
+
+
+HELP = ("Komutlar:\n/durum — 10 coin tablosu + BTC grafiği\n/coin SOL — tek coin durumu ve grafiği\n"
+        "/karne — son 7 günün sinyal karnesi\n/yardim — bu liste\n"
+        "<i>Cevap birkaç saniye içinde gelir; coin verisi her dakika yenilenir.</i>")
+
+
+def coin_message(r, tg):
+    """Tek coin: fiyat, değişim, yönler, RSI, açık sinyal kartı ve 15m grafik (seviyelerle)."""
+    lines = [f"🪙 <b>{r['sym']}</b> {p(r['price'])}",
+             f"<code>15dk {r['chg']:+.2f}% │ 24s {r['chg24']:+.1f}% │ RSI {r['rsi']:.0f}</code>",
+             f"Supertrend: {r['dirs']}"]
+    lines += [signal_card(r, o) for o in r["opened"]] or ["Açık sinyal yok."]
+    tg.send("\n".join(lines))
+    K15, a15, levels = r["chart"]
+    try:
+        tg.send_photo(make_chart(r["sym"], K15, a15, "15m", levels=levels or None,
+                                 title=f"{r['sym']} 15m — {p(r['price'])} | Supertrend {p(a15['st'])}"), f"{r['sym']} 15m")
+    except Exception as e:
+        log.warning("coin grafiği çizilemedi: %s", e)
+
+
+def handle_commands(cmd, state, cfg, rows):
+    """Ayrı bot (TREND_TELEGRAM_BOT_TOKEN) ile gelen komutlar; sadece TELEGRAM_CHAT_ID sohbetinden."""
+    if not cmd:
+        return
+    for u in cmd.get_updates(state.get("_cmd_offset", 0)):
+        state["_cmd_offset"] = u["update_id"] + 1
+        m = u.get("message") or {}
+        if str(m.get("chat", {}).get("id")) != str(cmd.chat_id):
+            continue
+        t = (m.get("text") or "").strip()
+        c = t.split()[0].lower().split("@")[0] if t else ""
+        if c == "/durum":
+            if rows:
+                status_message(rows, cfg, cmd)
+            else:
+                cmd.send("Veri henüz hazır değil, bir dakika sonra tekrar dene.")
+        elif c == "/coin":
+            q = (t.split()[1] if len(t.split()) > 1 else "").upper().replace("USDT", "")
+            r = next((x for x in rows if x["sym"] == q + "USDT"), None)
+            if r:
+                coin_message(r, cmd)
+            else:
+                cmd.send("Kullanım: /coin SOL\nCoinler: " + " ".join(s.replace("USDT", "") for s in cfg["symbols"]))
+        elif c == "/karne":
+            cmd.send(karne_text(state, cfg))
+        elif c.startswith("/"):
+            cmd.send(HELP)
 
 
 def load_state():
@@ -614,6 +721,12 @@ def main():
     tg = Telegram(token, chat, dry_run=dry)
     if tg.dry_run and not dry:
         log.error("Telegram secret'lari bulunamadi, mesaj gonderilemez.")
+    # Komutlar AYRI bir bot ile okunur: coin_watch aynı token'la getUpdates kullanıyor (komutları çalmamak için)
+    cmd_token = os.getenv("TREND_TELEGRAM_BOT_TOKEN", "")
+    if cmd_token and cmd_token in (os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("BTC_TELEGRAM_BOT_TOKEN"), os.getenv("TRADER_TELEGRAM_BOT_TOKEN")):
+        log.error("TREND_TELEGRAM_BOT_TOKEN baska bir botla ayni; komutlar kapali (ayri bot gerekli).")
+        cmd_token = ""
+    cmd = Telegram(cmd_token, chat, dry_run=dry) if cmd_token and chat else None
 
     max_minutes = fnum(sys.argv[sys.argv.index("--max-minutes") + 1]) if "--max-minutes" in sys.argv else 0
     started = time.time()
@@ -625,7 +738,7 @@ def main():
             state["_started"] = time.time()
     while True:
         t0 = time.time()
-        rows = []
+        rows = []   # tüm coinlerin son satırı (durum mesajı ve komutlar)
         for sym in cfg["symbols"]:
             try:
                 row = check_symbol(sym, cfg, state, tg, force)
@@ -637,6 +750,10 @@ def main():
             send_status(rows, cfg, state, tg)
         except Exception as e:
             log.exception("durum mesajı hata: %s", e)
+        try:
+            weekly_karne(state, cfg, tg)
+        except Exception as e:
+            log.exception("karne hata: %s", e)
         save_state(state)
         force = False
         if once:
@@ -645,7 +762,17 @@ def main():
         if max_minutes and time.time() - started + iv > max_minutes * 60:
             log.info("Sure doldu, cikiliyor; sonraki calisma devralacak.")
             break
-        time.sleep(max(5, iv - (time.time() - t0)))
+        # Beklerken komutlara her 5 sn bak (komut yoksa sadece uyur)
+        while True:
+            try:
+                handle_commands(cmd, state, cfg, rows)
+            except Exception as e:
+                log.exception("komut hata: %s", e)
+            left = iv - (time.time() - t0)
+            if left <= 0:
+                break
+            time.sleep(min(5, left) if cmd else max(5, left))
+        save_state(state)
 
 
 if __name__ == "__main__":

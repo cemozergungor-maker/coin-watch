@@ -111,12 +111,12 @@
   "_not_sinyal": "cost_pct: tek işlemin toplam maliyeti % (vadeli taker ~0.05 x2 = 0.1; spot 0.2). taker_min: long icin alici payi alt siniri (short icin 1-taker_min).",
   "trader": {
     "mode": "testnet",
-    "profile": "swing 4h/1h",
+    "profile": "multi 15m",
     "risk_per_trade_pct": 1.0,
     "max_leverage": 3,
     "daily_loss_limit_pct": 3.0,
     "max_trades_per_day": 3,
     "check_interval_sec": 30,
-    "_not": "btc_trader.py icin. mode: testnet (sahte para) | live (gercek; .env'de BINANCE_LIVE_CONFIRM=EVET de gerekir). GitHub'da calismaz, kendi bilgisayarinda calistir."
+    "_not": "btc_trader.py icin. mode: testnet (sahte para) | live (gercek; .env'de BINANCE_LIVE_CONFIRM=EVET de gerekir). GitHub'da calismaz, kendi bilgisayarinda calistir. profile: 'multi 15m' (15 indikator + formasyon oylamasi, btc_trend ile ayni sinyal) veya 'swing 4h/1h'. Backtestte ikisi de zararda: sadece testnet."
   }
 }

@@ -8,6 +8,7 @@ long/short pozisyonlarını OTOMATİK açar ve yönetir.
 
 Akış:
   - Sinyal: btc_signals.py (backtest ile aynı kural). Sadece kapanmış mumlarla karar verir.
+    Profil "type": "multi" ise (multi 15m) btc_ind15.py oylaması kullanılır — btc_trend'deki sinyalin aynısı.
   - Giriş: piyasa emri. Boyut = bakiye x risk% / stop mesafesi (kaldıraç sınırıyla).
   - Stop: borsada STOP_MARKET (algoOrder). Bilgisayar kapansa bile stop borsada durur.
   - TP1 (1.5R): pozisyonun yarısı kapanır, stop girişe çekilir. TP2 (3R): kalanı kapanır.
@@ -36,6 +37,7 @@ from pathlib import Path
 import requests
 
 import btc_signals as bs
+import btc_ind15 as bi
 from coin_watch import Telegram, load_env
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -223,8 +225,10 @@ class Trader:
     def frames(self):
         out = {}
         now = time.time() * 1000
+        multi = self.sc.get("type") == "multi"
         for tf in {self.sc["trend_tf"], self.sc["trigger_tf"], self.sc.get("filter_tf")} - {None}:
-            K = [k for k in self.ex.klines(tf) if k["ct"] < now]
+            n = 600 if multi and tf == self.sc["trigger_tf"] else 300   # multi: EMA200 + Ichimoku için uzun geçmiş
+            K = [k for k in self.ex.klines(tf, n) if k["ct"] < now]
             c = [k["c"] for k in K]
             out[tf] = dict(K=K, st=bs.supertrend_series(K, self.cfg["supertrend"].get("atr_period", 10),
                                                          self.cfg["supertrend"].get("multiplier", 3.0)),
@@ -260,7 +264,13 @@ class Trader:
         # Yeni sinyal (sadece yeni kapanan tetik mumunda)
         STt = trig["st"]
         cand = trig["K"][-1]["t"]
-        if self.st.get("sig_candle") != cand and STt[-1] and STt[-2] and STt[-1][1] != STt[-2][1]:
+        if self.sc.get("type") == "multi":
+            if self.st.get("sig_candle") != cand:
+                self.st["sig_candle"] = cand
+                sig = self.multi_signal(trig, trend)
+                if sig and not self.st["pos"]:
+                    self.try_entry(sig, trig, trend, F, bal, avail)
+        elif self.st.get("sig_candle") != cand and STt[-1] and STt[-2] and STt[-1][1] != STt[-2][1]:
             self.st["sig_candle"] = cand
             if not self.st["pos"]:
                 self.try_entry(STt[-1], trig, trend, F, bal, avail)
@@ -271,6 +281,19 @@ class Trader:
                   if self.st["pos"] else ("DURAKLATILDI" if self.st["paused"] else "sinyal bekliyor")), bal)
         self.save()
 
+    def multi_signal(self, trig, trend):
+        """multi 15m: indikatör (+formasyon) oy toplamı eşiği keserse (seviye, yön, ATR), yoksa None."""
+        a = bi.from_klines(trig["K"])
+        if len(a["c"]) <= bi.WARMUP:
+            return None
+        vals, V = bi.indicators(a["t"], a["o"], a["h"], a["l"], a["c"], a["v"], a["tb"],
+                                patterns=self.sc.get("patterns", False))
+        i = len(a["c"]) - 1
+        s = bi.signal_at(V.sum(1), vals["rsi"], trend["st"][-1][1], i, self.sc.get("score_thr", 9))
+        if s:
+            log.info("multi sinyal: skor %+d, yön %s", int(V.sum(1)[i]), "LONG" if s == 1 else "SHORT")
+        return (float(vals["st"][i]), s, float(vals["atr"][i])) if s else None
+
     def try_entry(self, st_last, trig, trend, F, bal, avail):
         s = st_last[1]
         close = trig["K"][-1]["c"]
@@ -279,7 +302,7 @@ class Trader:
         ctx = dict(trend_dir=trend["st"][-1][1], filter_dir=F[ftf]["st"][-1][1] if ftf else None, close=close,
                    ema20=trig["ema20"], rsi=trig["rsi"], adx=trig["adx"], taker=trig["taker"],
                    risk_pct=dist / close * 100)
-        reasons = bs.entry_reasons(s, ctx, self.sc)
+        reasons = [] if self.sc.get("type") == "multi" else bs.entry_reasons(s, ctx, self.sc)
         side_txt = "LONG" if s == 1 else "SHORT"
         if reasons:
             log.info("%s sinyali verilmedi: %s", side_txt, ", ".join(reasons))
