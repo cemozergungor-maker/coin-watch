@@ -646,9 +646,8 @@ def weekly_karne(state, cfg, tg):
             state["_karne_week"] = week
 
 
-HELP = ("Komutlar:\n/durum — 10 coin tablosu + BTC grafiği\n/coin SOL — tek coin durumu ve grafiği\n"
-        "/karne — son 7 günün sinyal karnesi\n/yardim — bu liste\n"
-        "<i>Cevap birkaç saniye içinde gelir; coin verisi her dakika yenilenir.</i>")
+# Aynı bot coin_watch ile paylaşılıyor: isimler coin_watch komutlarıyla çakışmaz (coin_watch bunları yok sayar)
+BTC_CMDS = ("/btc", "/coin", "/karne")
 
 
 def coin_message(r, tg):
@@ -666,33 +665,43 @@ def coin_message(r, tg):
         log.warning("coin grafiği çizilemedi: %s", e)
 
 
-def handle_commands(cmd, state, cfg, rows):
-    """Ayrı bot (TREND_TELEGRAM_BOT_TOKEN) ile gelen komutlar; sadece TELEGRAM_CHAT_ID sohbetinden."""
-    if not cmd:
+def handle_commands(tg, state, cfg, rows, shared):
+    """/btc, /coin SOL, /karne — sadece TELEGRAM_CHAT_ID sohbetinden.
+    shared: bot coin_watch ile ortak. O zaman mesajlar okundu İŞARETLENMEZ (offset verilmez), coin_watch
+    kendi komutlarını kaçırmasın; hangi mesajın cevaplandığı state["_cmd_seen"] ile izlenir."""
+    seen = state.get("_cmd_seen")
+    ups = tg.get_updates(0 if shared else (seen or 0) + 1)
+    if not ups:
         return
-    for u in cmd.get_updates(state.get("_cmd_offset", 0)):
-        state["_cmd_offset"] = u["update_id"] + 1
-        m = u.get("message") or {}
-        if str(m.get("chat", {}).get("id")) != str(cmd.chat_id):
+    if seen is None:   # ilk çalışma: eski mesajları cevaplama
+        state["_cmd_seen"] = max(u["update_id"] for u in ups)
+        return
+    for u in ups:
+        if u["update_id"] <= seen:
             continue
-        t = (m.get("text") or "").strip()
-        c = t.split()[0].lower().split("@")[0] if t else ""
-        if c == "/durum":
+        state["_cmd_seen"] = u["update_id"]
+        m = u.get("message") or {}
+        if str(m.get("chat", {}).get("id")) != str(tg.chat_id):
+            continue
+        parts = (m.get("text") or "").strip().split()
+        c = parts[0].lower().split("@")[0] if parts else ""
+        if c not in BTC_CMDS:
+            continue   # coin_watch'ın komutu veya düz mesaj
+        log.info("Komut alindi: %s", c)
+        if c == "/btc":
             if rows:
-                status_message(rows, cfg, cmd)
+                status_message(rows, cfg, tg)
             else:
-                cmd.send("Veri henüz hazır değil, bir dakika sonra tekrar dene.")
+                tg.send("Veri henüz hazır değil, bir dakika sonra tekrar dene.")
         elif c == "/coin":
-            q = (t.split()[1] if len(t.split()) > 1 else "").upper().replace("USDT", "")
+            q = (parts[1] if len(parts) > 1 else "").upper().replace("USDT", "")
             r = next((x for x in rows if x["sym"] == q + "USDT"), None)
             if r:
-                coin_message(r, cmd)
+                coin_message(r, tg)
             else:
-                cmd.send("Kullanım: /coin SOL\nCoinler: " + " ".join(s.replace("USDT", "") for s in cfg["symbols"]))
+                tg.send("Kullanım: /coin SOL\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
         elif c == "/karne":
-            cmd.send(karne_text(state, cfg))
-        elif c.startswith("/"):
-            cmd.send(HELP)
+            tg.send(karne_text(state, cfg))
 
 
 def load_state():
@@ -721,12 +730,9 @@ def main():
     tg = Telegram(token, chat, dry_run=dry)
     if tg.dry_run and not dry:
         log.error("Telegram secret'lari bulunamadi, mesaj gonderilemez.")
-    # Komutlar AYRI bir bot ile okunur: coin_watch aynı token'la getUpdates kullanıyor (komutları çalmamak için)
-    cmd_token = os.getenv("TREND_TELEGRAM_BOT_TOKEN", "")
-    if cmd_token and cmd_token in (os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("BTC_TELEGRAM_BOT_TOKEN"), os.getenv("TRADER_TELEGRAM_BOT_TOKEN")):
-        log.error("TREND_TELEGRAM_BOT_TOKEN baska bir botla ayni; komutlar kapali (ayri bot gerekli).")
-        cmd_token = ""
-    cmd = Telegram(cmd_token, chat, dry_run=dry) if cmd_token and chat else None
+    # Komutlar aynı botla; bot coin_watch ile ortaksa mesajlar okundu işaretlenmeden okunur
+    shared = token == os.getenv("TELEGRAM_BOT_TOKEN", "")
+    cmd = tg if token and chat and cfg.get("commands", True) else None
 
     max_minutes = fnum(sys.argv[sys.argv.index("--max-minutes") + 1]) if "--max-minutes" in sys.argv else 0
     started = time.time()
@@ -765,7 +771,8 @@ def main():
         # Beklerken komutlara her 5 sn bak (komut yoksa sadece uyur)
         while True:
             try:
-                handle_commands(cmd, state, cfg, rows)
+                if cmd:
+                    handle_commands(cmd, state, cfg, rows, shared)
             except Exception as e:
                 log.exception("komut hata: %s", e)
             left = iv - (time.time() - t0)
