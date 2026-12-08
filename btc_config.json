@@ -163,7 +163,9 @@
       "_not": "btc_patterns_backtest.py / docs/FORMASYON_TESTI.md: 15 indikator + 2 formasyon oyu, esik 13 (BTC 2020-23'te secildi). Formasyonsuz -3042R, formasyonlu -1799R; tek basina calisan formasyon yok.",
       "patterns": true,
       "filter_tf": "4h",
-      "adx_min": 25
+      "adx_min": 25,
+      "backtest_r": -0.073,
+      "_not_backtest_r": "Karne karsilastirmasi: docs/FILTRE_TESTI.md T4+ADX test 2024-26, -478R / 6522 islem."
     }
   ],
   "_not": "Telegram bilgileri GitHub Secrets'ta (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Buraya yazma, depo public.",

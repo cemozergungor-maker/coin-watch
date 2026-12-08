@@ -145,3 +145,9 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `btc_patterns.chart(..., events=[])` artık her kırılımda kırılım seviyesi, ölçülü hareket hedefi ve geçersizlik (stop) seviyesini verir (oylar değişmedi, doğrulandı).
 - Backtest (`docs/FORMASYON_HEDEF_TESTI.md`): 21 formasyonun hiçbiri çıtayı geçmedi. Test 2024–26: filtresiz ort. −0.173R/işlem (50.163 işlem), 1h trend yönünde −0.153R; coin başına tek pozisyonla 10 coinin 0'ı pozitif. Fincan kulp +0.075R ama 145 işlem, t 0.5. İkili/üçlü dip-tepe hedefe %58–60 ulaşıyor (isabetli görünür) ama hedef stopa göre yakın (0.8R) → net zarar.
 - Kullanıcı "Formasyon bilgisi ekle" dedi: `/coin` ve sinyal mesajlarında son 24 saatte kırılan formasyonlar, durum (🟡 aktif / ✅ hedef geldi / ❌ bozuldu), kırılım, hedef, bozulma (% uzaklık) + backtest uyarısı; aktif formasyonun seviyeleri /coin grafiğinde. Sinyal kuralı değişmedi.
+
+## 21. Günlük trend portföyü + karnede backtest karşılaştırması (8 Aralık 2026)
+- Kullanıcı "4 ve 2 hariç tüm önerilerini uygula" dedi (testnet ve fonlama hariç): günlük trend portföyü backtesti + canlıyı ölçmek.
+- `docs/TREND_PORTFOY_TESTI.md`: 6 varyant (L 20/60/120 × LO/LS). Seçilen L=20 LO: test yıllık %+12.4, Sharpe 0.51, düşüş %42; al-tut test %−0.6, düşüş %66. Çıta (Sharpe ≥0.5, getiri >0, düşüş < al-tut, ≥2/3 test yılı pozitif) yıl şartından kaldı (1/3). Test kazancı çoğunlukla 2024'ten.
+- Karne artık profil başına canlı R/işlem ile backtest beklentisini (`backtest_r`, multi 15m: −0.073) yan yana gösteriyor.
+
