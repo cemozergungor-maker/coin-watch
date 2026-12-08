@@ -151,3 +151,10 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - `docs/TREND_PORTFOY_TESTI.md`: 6 varyant (L 20/60/120 × LO/LS). Seçilen L=20 LO: test yıllık %+12.4, Sharpe 0.51, düşüş %42; al-tut test %−0.6, düşüş %66. Çıta (Sharpe ≥0.5, getiri >0, düşüş < al-tut, ≥2/3 test yılı pozitif) yıl şartından kaldı (1/3). Test kazancı çoğunlukla 2024'ten.
 - Karne artık profil başına canlı R/işlem ile backtest beklentisini (`backtest_r`, multi 15m: −0.073) yan yana gösteriyor.
 
+## 22. Çok zincirli coin tarayıcı + Binance Alpha (9 Aralık 2026)
+- Kullanıcı: tarayıcı pump.fun dolandırıcı coinleri buluyor, "DEX'te yeni çıkan sağlam coin" istiyor. Açıklandı: sorun platformdan çok aralık (MC 15–100K); her zincirde yeni coinlerin çoğu çöp, tuzak türü değişiyor (BSC honeypot/vergi, Base/ETH sahip yetkileri).
+- `coin_watch.run_scanner` yeniden yazıldı: Solana, Base, BSC, ETH trend havuzları (1h + 6h), havuz yaşı 24 sa–14 gün, MC $100K–$20M, Liq ≥ $50K ve ≥ MC'nin %5'i, bot hacmi filtreleri. Güvenlik: EVM'de GoPlus (honeypot, vergi > %5, kapalı kod, gizli/geri alınabilir sahip, basılabilir/proxy ve sahip bırakılmamış, LP kilidi < %90, yaratıcıda > %5), Solana'da RugCheck. top10 ≤ %30, holder ≥ 300. Zincirler sırayla kontrol edilir (12 kontrol hakkı).
+- Binance Alpha listesi (688 coin, ~380 aktif; yeni listeleme ayda birkaç tane) 15 dakikada bir okunur, yenisi gelince güvenlik özetiyle bildirilir; taramadaki adaylar Alpha'daysa 🅰️.
+- İlk deneme: 107 havuzdan 1 aday (Solana). EVM trend listeleri çoğunlukla eski/büyük coin; yeni olanlar ilk gün çıkıyor ve likidite/MC oranı düşük. Çoğu taramada aday çıkmaması normal.
+- Backtest yok (geçmiş GoPlus/Alpha verisi yok); sadece bilgi. 1–2 hafta sonra bildirilen adayların kaçı ayakta kaldı kontrol edilecek.
+

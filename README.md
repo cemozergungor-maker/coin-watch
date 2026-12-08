@@ -14,7 +14,8 @@ GitHub Actions üzerinde kendiliğinden çalışır (private depoda 30 dakikada 
 | Burn doğrulama | Toplam arzı izler. Yakımı on-chain doğrular, arz artarsa kritik uyarı verir |
 | Kontrat güvenliği | Mint/freeze yetkisi, LP kilidi, RugCheck riskleri, insider ağı |
 | Balina takibi | Arzın %1'inden fazlasını tutan cüzdanların satışları |
-| Coin tarayıcı | 3 saatte bir ve `/tara` komutunda: MC ≤ $100K, LP kilitli, mint/freeze yok, top10 ≤ %30, bot hacmi olmayan coinler |
+| Coin tarayıcı | 3 saatte bir ve `/tara` komutunda: Solana, Base, BSC, Ethereum'da 1–14 günlük, MC $100K–$20M, Liq ≥ $50K; güvenlik GoPlus (EVM: honeypot, vergi, sahip yetkileri, LP kilidi) ve RugCheck (Solana); top10 ≤ %30, bot hacmi yok. Binance Alpha'daysa 🅰️ ile işaretlenir |
+| Binance Alpha | Alpha listesine yeni eklenen coinler 15 dakikada bir kontrol edilip bildirilir (güvenlik özetiyle) |
 
 ## Telegram komutları
 | Komut | Açıklama |

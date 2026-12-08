@@ -10,16 +10,27 @@
   "scanner": {
     "enabled": true,
     "interval_hours": 3,
-    "min_mc": 15000,
-    "max_mc": 100000,
-    "min_liq": 10000,
-    "min_liq_ratio": 0.15,
-    "min_age_hours": 2,
-    "min_traders_h1": 50,
+    "networks": [
+      "solana",
+      "base",
+      "bsc",
+      "eth"
+    ],
+    "min_mc": 100000,
+    "max_mc": 20000000,
+    "min_liq": 50000,
+    "min_liq_ratio": 0.05,
+    "min_age_hours": 24,
+    "max_age_days": 14,
+    "min_traders_h1": 30,
     "max_top10_pct": 30,
-    "min_holders": 150,
-    "max_rugcheck": 8,
-    "max_results": 5
+    "min_holders": 300,
+    "min_lp_locked": 90,
+    "max_creator_pct": 5,
+    "max_security_checks": 12,
+    "max_results": 5,
+    "alpha": true,
+    "alpha_interval_min": 15
   },
   "default_thresholds": {
     "drop_5m_pct": 15,
