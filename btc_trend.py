@@ -689,6 +689,13 @@ def karne_text(state, cfg, days=7):
         lines.append(f"<pre>{chr(10).join(tbl)}</pre>")
         lines.append(f"İşlem başı ort. <b>{R / n:+.2f}R</b>. 1R = işlem başına göze alınan risk "
                      f"(ör. 130 USDT'nin %1'i ≈ 1.3 USDT).")
+        # Canlı sonuç ile backtest beklentisinin karşılaştırması (profilde backtest_r varsa)
+        for pr in cfg.get("signals", []):
+            k = [x for x in rows if x[1] == pr["name"]]
+            if pr.get("backtest_r") is not None and k:
+                kn, kr = sum(x[2] for x in k), sum(x[4] for x in k)
+                lines.append(f"🧪 {pr['name']}: canlı <b>{kr / kn:+.2f}R</b>/işlem ({kn} işlem) · backtest beklentisi "
+                             f"{pr['backtest_r']:+.2f}R/işlem" + (" — az işlemde fark normal" if kn < 30 else ""))
     else:
         lines.append("Bu dönemde kapanan sinyal yok.")
     if tot_all["n"]:
