@@ -11,11 +11,12 @@ Ozellikler
   - Buyuk alim/satim (whale trade) uyarilari
   - Burn / buyback dogrulama (toplam arz takibi)
   - Grafikli durum raporu
-  - Otomatik coin tarayici
+  - Otomatik coin tarayici (Solana, Base, BSC, Ethereum; GoPlus/RugCheck guvenlik kontrolu)
+  - Binance Alpha'ya yeni eklenen coin bildirimi
   - Telegram komutlari (/durum, /ekle, /sil, /tara, /stop, /maliyet, /liste, /yardim)
 
 Veri kaynaklari (ucretsiz, API anahtari gerekmez):
-  GeckoTerminal, RugCheck, Solana RPC, Telegram Bot API
+  GeckoTerminal, RugCheck, GoPlus, Binance Alpha listesi, Solana RPC, Telegram Bot API
 """
 
 import json
@@ -789,37 +790,165 @@ def send_report(w: Watcher, with_chart: bool) -> bool:
 # =========================================================================== #
 # Coin tarayici
 # =========================================================================== #
+GOPLUS_BASE = "https://api.gopluslabs.io/api/v1"
+ALPHA_URL = "https://www.binance.com/bapi/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list"
+# GeckoTerminal ag adi -> (GoPlus / Binance Alpha zincir id, DexScreener adi, etiket)
+CHAINS = {"solana": ("CT_501", "solana", "SOL"), "base": ("8453", "base", "BASE"),
+          "bsc": ("56", "bsc", "BSC"), "eth": ("1", "ethereum", "ETH")}
+DEAD = {"", "0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"}
+
+
+def fetch_goplus(chain_id: str, addr: str):
+    """EVM kontrat guvenligi (honeypot, vergi, sahip yetkileri, LP kilidi, holder dagilimi). Hata -> None."""
+    d = http_get(f"{GOPLUS_BASE}/token_security/{chain_id}?contract_addresses={addr}", retries=2)
+    time.sleep(1.0)
+    try:
+        r = d["result"][addr.lower()]
+    except (TypeError, KeyError):
+        return None
+    if not r:
+        return None
+
+    def flag(k):
+        return str(r.get(k, "0")) == "1"
+
+    renounced = (r.get("owner_address") or "").lower() in DEAD
+    bad = []
+    if flag("is_honeypot") or flag("cannot_buy") or flag("cannot_sell_all"):
+        bad.append("honeypot")
+    if r.get("is_open_source") != "1":
+        bad.append("kod açık değil")
+    if fnum(r.get("buy_tax")) > 0.05 or fnum(r.get("sell_tax")) > 0.05:
+        bad.append("vergi > %5")
+    for k, n in (("hidden_owner", "gizli sahip"), ("can_take_back_ownership", "sahiplik geri alınabilir"),
+                 ("owner_change_balance", "sahip bakiye değiştirebilir"), ("selfdestruct", "selfdestruct"),
+                 ("slippage_modifiable", "vergi değiştirilebilir"), ("transfer_pausable", "transfer durdurulabilir"),
+                 ("honeypot_with_same_creator", "yaratıcının honeypot geçmişi")):
+        if flag(k):
+            bad.append(n)
+    if not renounced and flag("is_mintable"):
+        bad.append("sahip coin basabilir")
+    if not renounced and flag("is_proxy"):
+        bad.append("değiştirilebilir kontrat")
+
+    top10 = sum(fnum(h.get("percent")) for h in (r.get("holders") or [])[:10]
+                if not h.get("is_contract") and not h.get("is_locked")
+                and (h.get("address") or "").lower() not in DEAD) * 100
+    lp = r.get("lp_holders") or []
+    lp_locked = (sum(fnum(h.get("percent")) for h in lp
+                     if h.get("is_locked") or (h.get("address") or "").lower() in DEAD) * 100) if lp else None
+    return {"bad": bad, "top10_pct": top10, "holders": int(fnum(r.get("holder_count"))),
+            "lp_locked_pct": lp_locked, "creator_pct": fnum(r.get("creator_percent")) * 100,
+            "tax": (fnum(r.get("buy_tax")) * 100, fnum(r.get("sell_tax")) * 100)}
+
+
+def solana_security(mint: str):
+    """RugCheck raporunu fetch_goplus ile ayni bicime cevirir."""
+    r = fetch_rugcheck(mint)
+    time.sleep(1.5)
+    if not r:
+        return None
+    bad = []
+    if r["mint_authority"]:
+        bad.append("mint yetkisi açık")
+    if r["freeze_authority"]:
+        bad.append("freeze yetkisi açık")
+    if r["rugged"]:
+        bad.append("rug")
+    if r["lp_locked_pct"] is None:
+        bad.append("LP kilidi bilinmiyor")
+    if r["total_holders"] and r["max_network"] / r["total_holders"] > 0.5:
+        bad.append("insider ağı")
+    return {"bad": bad, "top10_pct": r["top10_pct"], "holders": r["total_holders"],
+            "lp_locked_pct": r["lp_locked_pct"], "creator_pct": 0.0, "tax": None, "insiders": r["insiders"]}
+
+
+def fetch_alpha():
+    """Binance Alpha listesi: {(zincir id, kontrat): bilgi}. Erisilemezse None."""
+    d = http_get(ALPHA_URL, retries=1)
+    out = {}
+    for x in (d or {}).get("data") or []:
+        if x.get("offline") or x.get("fullyDelisted"):
+            continue
+        cid, addr = str(x.get("chainId")), x.get("contractAddress") or ""
+        out[(cid, addr if cid.startswith("CT_") else addr.lower())] = x
+    return out or None
+
+
+def alpha_key(net: str, addr: str):
+    cid = CHAINS[net][0]
+    return (cid, addr if cid.startswith("CT_") else addr.lower())
+
+
+def check_alpha_listings(cfg: dict, state: dict, tg: Telegram):
+    """Binance Alpha'ya yeni eklenen coinleri bildirir (ilk calismada sadece listeyi kaydeder)."""
+    sc = cfg.get("scanner", {})
+    if not sc.get("alpha", True) or now_ts() - state.get("_alpha_last", 0) < sc.get("alpha_interval_min", 15) * 60:
+        return
+    state["_alpha_last"] = now_ts()
+    alpha = fetch_alpha()
+    if not alpha:
+        log.warning("Binance Alpha listesi alinamadi.")
+        return
+    first = "_alpha_seen" not in state
+    seen = set(state.get("_alpha_seen", []))
+    new = [x for x in alpha.values() if x.get("alphaId") not in seen]
+    state["_alpha_seen"] = sorted(seen | {x.get("alphaId") for x in alpha.values()})
+    if first or not new:
+        return
+    by_cid = {v[0]: (k, v) for k, v in CHAINS.items()}
+    L = [f"🅰️ <b>Binance Alpha'ya yeni eklendi</b> — {len(new)} coin",
+         "<i>Binance'in incelediği erken aşama DEX coinleri. Listelenmek kazandırır demek değil. Tavsiye değildir.</i>", ""]
+    for x in new[:10]:
+        cid, addr = str(x.get("chainId")), x.get("contractAddress") or ""
+        lt = x.get("listingTime")
+        when = datetime.fromtimestamp(lt / 1000).strftime("%d.%m %H:%M") if lt else "?"
+        L.append(f"<b>{x.get('symbol')}</b> ({x.get('name')}) [{x.get('chainName')}] — listeleme {when}")
+        L.append(f"  MC {fmt_usd(fnum(x.get('marketCap')))} | Liq {fmt_usd(fnum(x.get('liquidity')))} | "
+                 f"holder {int(fnum(x.get('holders')))} | 24s {fmt_pct(fnum(x.get('percentChange24h')))}")
+        if cid in by_cid:
+            net, (_, dex, _) = by_cid[cid]
+            s = solana_security(addr) if net == "solana" else fetch_goplus(cid, addr)
+            if s:
+                L.append("  Güvenlik: " + ("✅ bariz sorun yok" if not s["bad"] else "⚠️ " + ", ".join(s["bad"])))
+            L.append(f"  <a href=\"https://dexscreener.com/{dex}/{addr}\">DexScreener</a>")
+        L.append(f"  <code>{addr}</code>")
+        L.append("")
+    tg.send("\n".join(L))
+
+
 def run_scanner(cfg: dict, state: dict, tg: Telegram, watched: set, manual: bool = False):
+    """Solana + Base + BSC + Ethereum'da yeni (1-14 gunluk) ve guvenlik kontrolunden gecen coinleri bulur."""
     sc = cfg.get("scanner", {})
     seen = state.setdefault("_scan_seen", {})
     for k in [k for k, v in seen.items() if now_ts() - v > 24 * 3600]:
         del seen[k]
 
+    nets = [n for n in sc.get("networks", ["solana", "base", "bsc", "eth"]) if n in CHAINS]
     pools = {}
-    for path in ("/networks/solana/trending_pools?duration=1h&page=1",
-                 "/networks/solana/trending_pools?duration=1h&page=2",
-                 "/networks/solana/trending_pools?duration=6h&page=1"):
-        data = gt_get(path) or {}
-        for p in data.get("data", []) or []:
-            try:
-                mint = p["relationships"]["base_token"]["data"]["id"].replace("solana_", "")
-            except (KeyError, TypeError):
-                continue
-            pools.setdefault(mint, parse_pool_attrs(p["attributes"]))
+    for net in nets:
+        for dur in ("1h", "6h"):
+            data = gt_get(f"/networks/{net}/trending_pools?duration={dur}&page=1") or {}
+            for p in data.get("data", []) or []:
+                try:
+                    addr = p["relationships"]["base_token"]["data"]["id"].split("_", 1)[1]
+                except (KeyError, TypeError, IndexError):
+                    continue
+                pools.setdefault((net, addr), parse_pool_attrs(p["attributes"]))
 
-    pre = []
-    for mint, m in pools.items():
-        if mint in watched or mint in seen:
+    by_net = {n: [] for n in nets}
+    for (net, addr), m in pools.items():
+        if addr in watched or addr in seen:
             continue
         mc = m["mc"]
         age_h = (now_ts() - iso_to_ts(m["created"])) / 3600 if m["created"] else 0
-        if not (sc.get("min_mc", 15000) <= mc <= sc.get("max_mc", 100000)):
+        if not (sc.get("min_mc", 100000) <= mc <= sc.get("max_mc", 20000000)):
             continue
-        if m["liq"] < sc.get("min_liq", 10000) or (mc and m["liq"] / mc < sc.get("min_liq_ratio", 0.15)):
+        if m["liq"] < sc.get("min_liq", 50000) or (mc and m["liq"] / mc < sc.get("min_liq_ratio", 0.05)):
             continue
-        if age_h < sc.get("min_age_hours", 2):
+        if not (sc.get("min_age_hours", 24) <= age_h <= sc.get("max_age_days", 14) * 24):
             continue
-        if m["h1_unique_traders"] < sc.get("min_traders_h1", 50):
+        if m["h1_unique_traders"] < sc.get("min_traders_h1", 30):
             continue
         # Bot / wash-trading desenleri
         if m["h1_buyers"] and m["h1_buys"] / m["h1_buyers"] > 12:
@@ -830,48 +959,68 @@ def run_scanner(cfg: dict, state: dict, tg: Telegram, watched: set, manual: bool
             continue
         if m["pc_h1"] < -50 or m["pc_h6"] < -80:
             continue
-        pre.append((mint, m, age_h))
+        by_net[net].append((net, addr, m, age_h))
 
-    pre.sort(key=lambda x: x[1]["vol_h1"], reverse=True)
-    picks = []
-    for mint, m, age_h in pre[: sc.get("max_rugcheck", 8)]:
-        r = fetch_rugcheck(mint)
-        time.sleep(1.5)
-        if not r:
+    # Zincirler arasi sirayla (bir zincir tum kontrol hakkini yemesin), her zincirde hacme gore
+    for v in by_net.values():
+        v.sort(key=lambda x: x[2]["vol_h1"], reverse=True)
+    pre = [x for grp in zip(*[v + [None] * (max(map(len, by_net.values()), default=0) - len(v))
+                             for v in by_net.values()]) for x in grp if x]
+
+    alpha = fetch_alpha() if sc.get("alpha", True) else None
+    picks, checked, unsafe = [], 0, 0
+    for net, addr, m, age_h in pre[: sc.get("max_security_checks", 12)]:
+        cid = CHAINS[net][0]
+        s = solana_security(addr) if net == "solana" else fetch_goplus(cid, addr)
+        checked += 1
+        if not s:
             continue
-        if r["mint_authority"] or r["freeze_authority"] or r["rugged"]:
+        if s["lp_locked_pct"] is not None and s["lp_locked_pct"] < sc.get("min_lp_locked", 90):
+            s["bad"].append(f"LP kilidi %{s['lp_locked_pct']:.0f}")
+        if s["creator_pct"] > sc.get("max_creator_pct", 5):
+            s["bad"].append(f"yaratıcıda %{s['creator_pct']:.0f}")
+        if s["top10_pct"] > sc.get("max_top10_pct", 30) or s["holders"] < sc.get("min_holders", 300):
+            s["bad"].append("dağılım")
+        if s["bad"]:
+            unsafe += 1
             continue
-        if r["lp_locked_pct"] is None or r["lp_locked_pct"] < 90:
-            continue
-        if r["top10_pct"] > sc.get("max_top10_pct", 30):
-            continue
-        if r["total_holders"] < sc.get("min_holders", 150):
-            continue
-        if r["total_holders"] and r["max_network"] / r["total_holders"] > 0.5:
-            continue
-        picks.append((mint, m, r, age_h))
+        picks.append((net, addr, m, s, age_h, bool(alpha and alpha_key(net, addr) in alpha)))
         if len(picks) >= sc.get("max_results", 5):
             break
 
     state["_scan_last"] = now_ts()
     if not picks:
         if manual:
-            tg.send("🔎 Tarama bitti: şu an filtrelerin hepsini geçen coin yok.")
+            tg.send(f"🔎 Tarama bitti ({', '.join(CHAINS[n][2] for n in nets)}): {len(pools)} havuz, "
+                    f"{len(pre)} ön filtreyi geçti, {checked} güvenlik kontrolü, {unsafe} riskli. "
+                    "Şu an filtrelerin hepsini geçen coin yok."
+                    + ("" if alpha or not sc.get("alpha", True) else "\n(Binance Alpha listesi alınamadı.)"))
         return
     L = [f"🔎 <b>Coin tarayıcı</b> — {len(picks)} aday ({datetime.now().strftime('%H:%M')})",
-         "<i>Filtre: MC ≤ " + fmt_usd(sc.get('max_mc', 100000)) + ", LP kilitli, mint/freeze yok, "
-         f"top10 ≤ %{sc.get('max_top10_pct', 30)}, bot hacmi yok. Tavsiye değildir.</i>", ""]
-    for mint, m, r, age_h in picks:
+         f"<i>Zincirler: {', '.join(CHAINS[n][2] for n in nets)}. Filtre: havuz yaşı {sc.get('min_age_hours', 24)} sa–"
+         f"{sc.get('max_age_days', 14)} gün, MC {fmt_usd(sc.get('min_mc', 100000))}–{fmt_usd(sc.get('max_mc', 20000000))}, "
+         f"Liq ≥ {fmt_usd(sc.get('min_liq', 50000))}, honeypot/vergi/sahip yetkisi yok, LP kilitli, "
+         f"top10 ≤ %{sc.get('max_top10_pct', 30)}, bot hacmi yok. Güvenlik kontrolü dolandırıcılığı azaltır, "
+         "kazanç garantisi vermez. Tavsiye değildir.</i>", ""]
+    for net, addr, m, s, age_h, in_alpha in picks:
+        _, dex, tag = CHAINS[net]
         sym = (m["name"] or "?").split(" / ")[0]
         age = f"{age_h/24:.1f} gün" if age_h >= 48 else f"{age_h:.0f} saat"
-        L.append(f"<b>{sym}</b> — MC {fmt_usd(m['mc'])} | Liq {fmt_usd(m['liq'])} | yaş {age}")
+        L.append(f"<b>{sym}</b> [{tag}]{' 🅰️ Binance Alpha' if in_alpha else ''} — MC {fmt_usd(m['mc'])} | "
+                 f"Liq {fmt_usd(m['liq'])} | yaş {age}")
         L.append(f"  1s: {fmt_pct(m['pc_h1'])}, hacim {fmt_usd(m['vol_h1'])}, {m['h1_buyers']} alıcı/{m['h1_sellers']} satıcı")
-        L.append(f"  Holder {r['total_holders']} | top10 %{r['top10_pct']:.1f} | insider {r['insiders']} | LP %{r['lp_locked_pct']:.0f}")
-        L.append(f"  <code>{mint}</code>")
-        L.append(f"  <a href=\"https://dexscreener.com/solana/{m['address']}\">DexScreener</a> · "
-                 f"<a href=\"https://rugcheck.xyz/tokens/{mint}\">RugCheck</a> · izlemek için: /ekle {mint}")
+        lp = f"LP %{s['lp_locked_pct']:.0f}" if s["lp_locked_pct"] is not None else "LP kilidi doğrulanamadı (v3/v4 havuzu)"
+        extra = (f" | vergi %{s['tax'][0]:.0f}/%{s['tax'][1]:.0f}" if s["tax"] else f" | insider {s.get('insiders', 0)}")
+        L.append(f"  Holder {s['holders']} | top10 %{s['top10_pct']:.1f} | {lp}{extra}")
+        L.append(f"  <code>{addr}</code>")
+        links = f"  <a href=\"https://dexscreener.com/{dex}/{m['address']}\">DexScreener</a> · "
+        if net == "solana":
+            links += f"<a href=\"https://rugcheck.xyz/tokens/{addr}\">RugCheck</a> · izlemek için: /ekle {addr}"
+        else:
+            links += f"<a href=\"https://gopluslabs.io/token-security/{CHAINS[net][0]}/{addr}\">GoPlus</a>"
+        L.append(links)
         L.append("")
-        seen[mint] = now_ts()
+        seen[addr] = now_ts()
     tg.send("\n".join(L))
 
 
@@ -1084,6 +1233,10 @@ def run_once(cfg: dict, state: dict, tg: Telegram, manual: bool):
     sc = cfg.get("scanner", {})
     if todo["scan"] or (sc.get("enabled") and now_ts() - state.get("_scan_last", 0) >= sc.get("interval_hours", 3) * 3600):
         run_scanner(cfg, state, tg, {t["mint"] for t in tokens}, manual=todo["scan"])
+    try:
+        check_alpha_listings(cfg, state, tg)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Binance Alpha kontrolu hatasi: %s", e)
 
 
 def main():

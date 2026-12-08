@@ -11,7 +11,7 @@ Bu depoda çalışan Claude için bağlam. Ayrıntılı konuşma geçmişi ve t�
 ## Depodaki sistemler
 | Dosya | Ne | Nerede çalışır |
 |---|---|---|
-| `coin_watch.py` + `.github/workflows/watch.yml` | Solana memecoin izleyici (kullanıcının eski projesi). **Dokunma.** | GitHub Actions |
+| `coin_watch.py` + `.github/workflows/watch.yml` | Solana memecoin izleyici (kullanıcının eski projesi). **Dokunma** (sadece kullanıcı isterse). 9 Aralık 2026'da kullanıcı isteğiyle tarayıcı çok zincirli yapıldı: Solana/Base/BSC/ETH GeckoTerminal trend havuzları, 1–14 gün, MC $100K–$20M, GoPlus (EVM) / RugCheck (Solana) güvenlik; Binance Alpha yeni listeleme bildirimi (`www.binance.com/bapi/...alpha/all/token/list`, GitHub'dan erişiliyor). | GitHub Actions |
 | `btc_trend.py` + `btc-trend.yml` | BTC trend/yön izleyici + long/short **sinyal** bildirimi (Telegram). İşlem açmaz. | GitHub Actions, 7/24, ~5s45dk döngü + kendini yeniden başlatır |
 | `btc_signals.py` | Ortak kural kodu (Supertrend, EMA, RSI, ADX, taker oranı, giriş kuralı, stop/hedef). Canlı sistem, bot ve backtest aynı kodu kullanır. | — |
 | `btc_trader.py` | **Otonom işlem botu**: Binance USDⓈ-M futures. Varsayılan **testnet**. Kurulum: `TRADER_KURULUM.md`. | Kullanıcının **kendi bilgisayarı** (Türkiye). GitHub'da ÇALIŞMAZ. |
