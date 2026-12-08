@@ -140,3 +140,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcı "tüm önerilerini uygula" dedi. Sinyal mesajına 130 USDT / %1 risk pozisyon satırı (en küçük emre takılırsa en küçük geçerli emir ve riski), TP ancak seviye %0.05 geçilince, `multi 15m`'e 4h trend + ADX≥25 filtresi (trader'da da), `/alarm BTC 47000` (1m iğneleriyle kontrol), her gün 23:55 gün sonu özeti.
 - Fonlama arbitrajı (`docs/FUNDING_ARB_TESTI.md`): hep açık L=1 test medyan %+2.9/yıl, 6/10 coin her test yılı pozitif; çıta (%3, 7/10) geçilmedi. 2021'de %+11–24, 2022'de SOL −%21 (baz). Funding filtreli sürüm %+1.8. 130 USDT ile yılda ~2 USDT.
 
+## 20. Formasyon + klasik hedef testi (8 Aralık 2026)
+- Kullanıcı: "aktif formasyonu bulup hedeflerini paylaşalım, şu an çok hata yapıyor, önceki hali daha isabetliydi".
+- `btc_patterns.chart(..., events=[])` artık her kırılımda kırılım seviyesi, ölçülü hareket hedefi ve geçersizlik (stop) seviyesini verir (oylar değişmedi, doğrulandı).
+- Backtest (`docs/FORMASYON_HEDEF_TESTI.md`): 21 formasyonun hiçbiri çıtayı geçmedi. Test 2024–26: filtresiz ort. −0.173R/işlem (50.163 işlem), 1h trend yönünde −0.153R; coin başına tek pozisyonla 10 coinin 0'ı pozitif. Fincan kulp +0.075R ama 145 işlem, t 0.5. İkili/üçlü dip-tepe hedefe %58–60 ulaşıyor (isabetli görünür) ama hedef stopa göre yakın (0.8R) → net zarar.
+

@@ -78,18 +78,24 @@ def _line(p1, p2, i):
     return y2 + (y2 - y1) / (j2 - j1) * (i - j2) if j2 != j1 else y2
 
 
-def chart(h, l, c, atr):
+def chart(h, l, c, atr, events=None):
     """Grafik formasyonları (pivotlarla, ileriye bakmadan). Dönüş: (oy dizisi, ad listesi).
-    Her formasyon, kırılım mumunda (kapanış seviyeyi ilk kez geçtiğinde) bir kez tetiklenir."""
+    Her formasyon, kırılım mumunda (kapanış seviyeyi ilk kez geçtiğinde) bir kez tetiklenir.
+    events listesi verilirse her tetiklenmeye klasik "ölçülü hareket" bilgisi eklenir:
+    dict(i, name, dir, level=kırılım seviyesi, target=hedef, stop=geçersizlik seviyesi)."""
     N, k = len(c), PIVOT_K
     ph, pl = [], []          # (indeks, fiyat) — kesinleşmiş son pivotlar
     pats = {n: (np.zeros(N, bool), d) for n, d in CHART_PATTERNS}
     used = set()
 
-    def fire(name, key, cond):
+    def fire(name, key, cond, level=None, height=None, stop=None):
         if cond and key not in used:
             pats[name][0][i] = True
             used.add(key)
+            if events is not None and level is not None:
+                d = pats[name][1]
+                events.append(dict(i=i, name=name, dir=d, level=float(level),
+                                   target=float(level + d * height), stop=float(stop)))
 
     for i in range(2 * k, N):
         j = i - k
@@ -108,23 +114,27 @@ def chart(h, l, c, atr):
                 lows = pl[-cnt:]
                 mids = [q for q in ph if lows[0][0] < q[0] < lows[-1][0]]
                 if mids and max(x[1] for x in lows) - min(x[1] for x in lows) <= 0.5 * a:
-                    fire(nd, (nd, lows[-1][0]), up(max(q[1] for q in mids)))
+                    nk, bot = max(q[1] for q in mids), min(x[1] for x in lows)
+                    fire(nd, (nd, lows[-1][0]), up(nk), nk, nk - bot, bot)
             if len(ph) >= cnt:
                 tops = ph[-cnt:]
                 mids = [q for q in pl if tops[0][0] < q[0] < tops[-1][0]]
                 if mids and max(x[1] for x in tops) - min(x[1] for x in tops) <= 0.5 * a:
-                    fire(nt, (nt, tops[-1][0]), dn(min(q[1] for q in mids)))
+                    nk, tp = min(q[1] for q in mids), max(x[1] for x in tops)
+                    fire(nt, (nt, tops[-1][0]), dn(nk), nk, tp - nk, tp)
         # TOBO / OBO
         if len(pl) >= 3:
             (a1, s1), (_, hd), (a3, s3) = pl[-3:]
             mids = [q for q in ph if a1 < q[0] < a3]
             if mids and hd < min(s1, s3) - 0.5 * a and abs(s1 - s3) <= a:
-                fire("TOBO", ("TOBO", a3), up(max(q[1] for q in mids)))
+                nk = max(q[1] for q in mids)
+                fire("TOBO", ("TOBO", a3), up(nk), nk, nk - hd, s3)
         if len(ph) >= 3:
             (a1, s1), (_, hd), (a3, s3) = ph[-3:]
             mids = [q for q in pl if a1 < q[0] < a3]
             if mids and hd > max(s1, s3) + 0.5 * a and abs(s1 - s3) <= a:
-                fire("OBO", ("OBO", a3), dn(min(q[1] for q in mids)))
+                nk = min(q[1] for q in mids)
+                fire("OBO", ("OBO", a3), dn(nk), nk, hd - nk, s3)
         # Son iki tepe ve iki dibe göre takoz / üçgen / dikdörtgen
         if len(ph) >= 2 and len(pl) >= 2 and i - max(ph[-1][0], pl[-1][0]) <= 40:
             T1, T2, D1, D2 = ph[-2], ph[-1], pl[-2], pl[-1]
@@ -133,22 +143,23 @@ def chart(h, l, c, atr):
             narrowing = (t1 - d1) > (t2 - d2) + 0.3 * a
             key = (T1[0], T2[0], D1[0], D2[0])
             top_line, bot_line = _line(T1, T2, i), _line(D1, D2, i)
+            H = max(t1, t2) - min(d1, d2)                                       # formasyonun en geniş yeri
             if t2 < t1 - 0.3 * a and d2 < d1 - 0.3 * a and narrowing:          # iki çizgi aşağı, daralıyor
-                fire("Alçalan takoz", ("aw",) + key, up(top_line))
+                fire("Alçalan takoz", ("aw",) + key, up(top_line), top_line, H, d2)
             elif t2 > t1 + 0.3 * a and d2 > d1 + 0.3 * a and narrowing:        # iki çizgi yukarı, daralıyor
-                fire("Yükselen takoz", ("yw",) + key, dn(bot_line))
+                fire("Yükselen takoz", ("yw",) + key, dn(bot_line), bot_line, H, t2)
             elif flat_t and d2 > d1 + 0.3 * a:                                  # yatay direnç, yükselen dipler
-                fire("Yükselen üçgen ↑", ("yu",) + key, up(max(t1, t2)))
-                fire("Yükselen üçgen ↓", ("yu",) + key, dn(bot_line))
+                fire("Yükselen üçgen ↑", ("yu",) + key, up(max(t1, t2)), max(t1, t2), H, d2)
+                fire("Yükselen üçgen ↓", ("yu",) + key, dn(bot_line), bot_line, H, t2)
             elif flat_d and t2 < t1 - 0.3 * a:                                  # yatay destek, alçalan tepeler
-                fire("Alçalan üçgen ↑", ("au",) + key, up(top_line))
-                fire("Alçalan üçgen ↓", ("au",) + key, dn(min(d1, d2)))
+                fire("Alçalan üçgen ↑", ("au",) + key, up(top_line), top_line, H, d2)
+                fire("Alçalan üçgen ↓", ("au",) + key, dn(min(d1, d2)), min(d1, d2), H, t2)
             elif t2 < t1 - 0.3 * a and d2 > d1 + 0.3 * a:                       # simetrik daralma
-                fire("Simetrik üçgen ↑", ("su",) + key, up(top_line))
-                fire("Simetrik üçgen ↓", ("su",) + key, dn(bot_line))
+                fire("Simetrik üçgen ↑", ("su",) + key, up(top_line), top_line, H, d2)
+                fire("Simetrik üçgen ↓", ("su",) + key, dn(bot_line), bot_line, H, t2)
             elif flat_t and flat_d and (max(t1, t2) - min(d1, d2)) >= 2 * a:     # yatay kanal
-                fire("Dikdörtgen ↑", ("dk",) + key, up(max(t1, t2)))
-                fire("Dikdörtgen ↓", ("dk",) + key, dn(min(d1, d2)))
+                fire("Dikdörtgen ↑", ("dk",) + key, up(max(t1, t2)), max(t1, t2), H, min(d1, d2))
+                fire("Dikdörtgen ↓", ("dk",) + key, dn(min(d1, d2)), min(d1, d2), H, max(t1, t2))
         # Bayrak / flama: sert direk (≥4 ATR, ≤12 mum) + 4–20 mumluk sığ düzeltme + kırılım
         if i >= 40:
             for d, nb, nf in ((1, "Boğa bayrağı", "Boğa flaması"), (-1, "Ayı bayrağı", "Ayı flaması")):
@@ -173,7 +184,8 @@ def chart(h, l, c, atr):
                 half = (i - top - 1) // 2
                 r1 = h[top + 1:top + 1 + half].max() - l[top + 1:top + 1 + half].min()
                 r2 = h[top + 1 + half:i].max() - l[top + 1 + half:i].min()
-                fire(nf if r2 < 0.7 * r1 else nb, ("fl", d, top), hit)
+                stp = l[cons].min() if d > 0 else h[cons].max()
+                fire(nf if r2 < 0.7 * r1 else nb, ("fl", d, top), hit, lvl, pole, stp)
         # Fincan kulp: iki yakın tepe (kenar), arada ≥3 ATR derin dip, ≥20 mum; kulp sığ; kenarın kırılımı
         if len(ph) >= 2:
             L_, R_ = ph[-2], ph[-1]
@@ -181,5 +193,6 @@ def chart(h, l, c, atr):
                 depth = min(L_[1], R_[1]) - l[L_[0]:R_[0] + 1].min()
                 handle = l[R_[0]:i].min() if i > R_[0] else R_[1]
                 if depth >= 3 * a and (R_[1] - handle) <= depth / 3 and i - R_[0] <= 20:
-                    fire("Fincan kulp", ("ck", R_[0]), up(max(L_[1], R_[1])))
+                    rim = max(L_[1], R_[1])
+                    fire("Fincan kulp", ("ck", R_[0]), up(rim), rim, depth, handle)
     return _hold(pats, N)
