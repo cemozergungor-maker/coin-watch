@@ -35,6 +35,7 @@ import requests
 from coin_watch import Telegram, load_env, fnum
 import btc_signals as bs
 import btc_ind15 as bi
+import btc_patterns as bp
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
@@ -380,6 +381,12 @@ def check_signals(sym, sc, st, tg, res, data, cfg=None):
                   f"<pre>{chr(10).join(tbl)}</pre>\n")
         if pat:
             detail += f"🧩 Formasyon: <b>{', '.join(pat[0]) if pat[0] else 'yok'}</b>\n"
+        try:   # son 24 saatte kırılan grafik formasyonları ve klasik hedefleri (bilgi)
+            pl = pattern_lines(active_patterns(a, vals["atr"], entry), entry)
+            if pl:
+                detail += "\n".join(pl) + "\n" + PAT_WARN + "\n"
+        except Exception as e:
+            log.warning("formasyon hesaplanamadı: %s", e)
         if sc.get("uyari"):
             detail += f"⚠️ <i>{sc['uyari']}</i>\n"
     else:
@@ -804,14 +811,67 @@ def daily_summary(state, cfg, rows, tg):
             state["_daily_day"] = day
 
 
+PAT_WARN = "<i>Formasyon hedefleri backtestte kazandırmadı (10 coin, ort. −0.17R/işlem); sadece bilgi.</i>"
+
+
+def active_patterns(a, atr, price, max_age=96, limit=3):
+    """Son max_age mumda (15m'de 24 saat) kırılan grafik formasyonları ve klasik hedefleri.
+    Dönüş: [dict(name, dir, level, target, stop, age, state)], önce aktifler, sonra en yeni; aynı formasyondan
+    sadece en yenisi.
+    state: 'aktif' / 'hedef geldi' / 'bozuldu' (kırılımdan sonraki mumlara ve anlık fiyata göre)."""
+    ev = []
+    bp.chart(a["h"], a["l"], a["c"], atr, events=ev)
+    N, out, seen = len(a["c"]), [], set()
+    for e in sorted(ev, key=lambda x: -x["i"]):
+        if e["i"] < N - max_age or e["name"] in seen:
+            continue
+        seen.add(e["name"])
+        d = e["dir"]
+        hs = list(a["h"][e["i"] + 1:]) + [price]
+        ls = list(a["l"][e["i"] + 1:]) + [price]
+        fav, adv = (max(hs), min(ls)) if d == 1 else (min(ls), max(hs))
+        state = "bozuldu" if (adv - e["stop"]) * d <= 0 else "hedef geldi" if (fav - e["target"]) * d >= 0 else "aktif"
+        out.append(dict(e, age=N - 1 - e["i"], state=state))
+    return sorted(out, key=lambda q: (q["state"] != "aktif", q["age"]))[:limit]
+
+
+def pattern_lines(pats, price):
+    """Formasyon satırları: ad, yön, kırılım, hedef ve bozulma seviyesi (anlık fiyata uzaklıkla)."""
+    icon = {"aktif": "🟡", "hedef geldi": "✅", "bozuldu": "❌"}
+    pc = lambda x: f"{(x - price) / price * 100:+.1f}%"
+    out = []
+    for q in pats:
+        arrow = "" if q["name"][-1] in "↑↓" else (" ↑" if q["dir"] == 1 else " ↓")
+        out.append(f"{icon[q['state']]} <b>{q['name']}</b>{arrow} · {q['state']} · "
+                   f"{q['age'] * 15 // 60} sa {q['age'] * 15 % 60} dk önce kırıldı\n"
+                   f"<code>kırılım {bi.num(q['level'])} │ hedef {bi.num(q['target'])} ({pc(q['target'])}) │ "
+                   f"bozulma {bi.num(q['stop'])} ({pc(q['stop'])})</code>")
+    return out
+
+
 def coin_message(r, tg):
-    """Tek coin: fiyat, değişim, yönler, RSI, açık sinyal kartı ve 15m grafik (seviyelerle)."""
+    """Tek coin: fiyat, değişim, yönler, RSI, açık sinyal kartı, aktif formasyonlar ve 15m grafik (seviyelerle)."""
     lines = [f"🪙 <b>{r['sym']}</b> {p(r['price'])}",
              f"<code>15dk {r['chg']:+.2f}% │ 24s {r['chg24']:+.1f}% │ RSI {r['rsi']:.0f}</code>",
              f"Supertrend: {r['dirs']}"]
     lines += [signal_card(r, o) for o in r["opened"]] or ["Açık sinyal yok."]
-    tg.send("\n".join(lines))
     K15, a15, levels = r["chart"]
+    levels = list(levels or [])
+    try:
+        a = bi.from_klines(K15)
+        vals, _ = bi.indicators(a["t"], a["o"], a["h"], a["l"], a["c"], a["v"], a["tb"])
+        pats = active_patterns(a, vals["atr"], r["price"])
+    except Exception as e:  # formasyon hatası mesajı engellemesin
+        log.warning("formasyon hesaplanamadı: %s", e)
+        pats = []
+    lines.append("🧩 <b>Formasyonlar (son 24 saat)</b>")
+    lines += pattern_lines(pats, r["price"]) or ["Son 24 saatte kırılan formasyon yok."]
+    if pats:
+        lines.append(PAT_WARN)
+        q = next((x for x in pats if x["state"] == "aktif"), None)
+        if q:
+            levels += [(q["target"], f"{q['name']} hedef", "#a78bfa"), (q["stop"], f"{q['name']} bozulma", "#f59e0b")]
+    tg.send("\n".join(lines))
     try:
         tg.send_photo(make_chart(r["sym"], K15, a15, "15m", levels=levels or None,
                                  title=f"{r['sym']} 15m — {p(r['price'])} | Supertrend {p(a15['st'])}"), f"{r['sym']} 15m")

@@ -144,4 +144,4 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcı: "aktif formasyonu bulup hedeflerini paylaşalım, şu an çok hata yapıyor, önceki hali daha isabetliydi".
 - `btc_patterns.chart(..., events=[])` artık her kırılımda kırılım seviyesi, ölçülü hareket hedefi ve geçersizlik (stop) seviyesini verir (oylar değişmedi, doğrulandı).
 - Backtest (`docs/FORMASYON_HEDEF_TESTI.md`): 21 formasyonun hiçbiri çıtayı geçmedi. Test 2024–26: filtresiz ort. −0.173R/işlem (50.163 işlem), 1h trend yönünde −0.153R; coin başına tek pozisyonla 10 coinin 0'ı pozitif. Fincan kulp +0.075R ama 145 işlem, t 0.5. İkili/üçlü dip-tepe hedefe %58–60 ulaşıyor (isabetli görünür) ama hedef stopa göre yakın (0.8R) → net zarar.
-
+- Kullanıcı "Formasyon bilgisi ekle" dedi: `/coin` ve sinyal mesajlarında son 24 saatte kırılan formasyonlar, durum (🟡 aktif / ✅ hedef geldi / ❌ bozuldu), kırılım, hedef, bozulma (% uzaklık) + backtest uyarısı; aktif formasyonun seviyeleri /coin grafiğinde. Sinyal kuralı değişmedi.
