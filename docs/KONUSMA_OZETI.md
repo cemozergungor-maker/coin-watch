@@ -158,3 +158,9 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - İlk deneme: 107 havuzdan 1 aday (Solana). EVM trend listeleri çoğunlukla eski/büyük coin; yeni olanlar ilk gün çıkıyor ve likidite/MC oranı düşük. Çoğu taramada aday çıkmaması normal.
 - Backtest yok (geçmiş GoPlus/Alpha verisi yok); sadece bilgi. 1–2 hafta sonra bildirilen adayların kaçı ayakta kaldı kontrol edilecek.
 
+## 23. Balina emirleri (9 Aralık 2026)
+- Kullanıcı on-chain balina birikim/satış bildirimi istedi. Açıklandı: DEX coinlerinde ücretsiz mümkün; Binance'teki ~400 coin için zincir verisi + adres etiketi ücretli (Whale Alert, Arkham, CryptoQuant), borsa iç transferleri sahte alarm üretir. Kullanıcı "Binance'teki balina emirleri" seçeneğini seçti.
+- `btc_whale.py`: Binance spot aggTrade akışı, 536 USDT çifti (stabil/sarılı hariç ~520), saniyede ~100 işlem; GitHub runner'dan erişim test edildi (vadeli `fstream` 451). Gece 5 dk'da ≥100K $ emir 10 tane, çoğu BTC.
+- Bildirim: anlık (eşiğin 4 katı tek emir, coin başı 10 dk bekleme, saatte en fazla 8), 15 dk özet (net akış ≥ 2× eşik), `/balina`, `/balina SOL`, `/balina 240`. coin_watch `/balina`'yı yok sayar.
+- Backtest yok. Önceki arşiv testinde taker akışı kısa vadede kenar vermemişti; balina büyüklüğündeki emirlerin saatlik/günlük etkisi ayrıca test edilmedi (istenirse Binance arşiv aggTrades ile yapılabilir).
+
