@@ -38,6 +38,7 @@ import btc_ind15 as bi
 import btc_patterns as bp
 import btc_whale
 import btc_market
+import btc_hyperliquid
 
 MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
 
@@ -722,7 +723,7 @@ def weekly_karne(state, cfg, tg):
 
 
 # Aynı bot coin_watch ile paylaşılıyor: isimler coin_watch komutlarıyla çakışmaz (coin_watch bunları yok sayar)
-BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm", "/balina", "/piyasa")
+BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm", "/balina", "/piyasa", "/hl")
 ALARM_HELP = ("Kullanım:\n/alarm BTC 47000 — fiyat bu seviyeye gelince haber ver\n/alarm — kurulu alarmlar\n"
               "/alarm sil 2 — 2 numaralı alarmı sil (/alarm sil hepsi)")
 
@@ -900,7 +901,7 @@ def coin_message(r, tg):
         log.warning("coin grafiği çizilemedi: %s", e)
 
 
-def handle_commands(tg, state, cfg, rows, shared, whale=None):
+def handle_commands(tg, state, cfg, rows, shared, whale=None, hl=None):
     """/btc, /coin SOL, /karne — sadece TELEGRAM_CHAT_ID sohbetinden.
     shared: bot coin_watch ile ortak. O zaman mesajlar okundu İŞARETLENMEZ (offset verilmez), coin_watch
     kendi komutlarını kaçırmasın; hangi mesajın cevaplandığı state["_cmd_seen"] ile izlenir."""
@@ -944,6 +945,11 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None):
                 whale.command(parts[1:], tg, state)
             else:
                 tg.send("Balina takibi kapalı (btc_config.json → whale.enabled).")
+        elif c == "/hl":
+            if hl:
+                hl.command(parts[1:], tg)
+            else:
+                tg.send("Hyperliquid takibi kapalı (btc_config.json → hyperliquid.enabled).")
         elif c == "/piyasa":
             tg.send(MARKET.piyasa_text(state) if MARKET else "Piyasa modülü kapalı (btc_config.json → market.enabled).")
 
@@ -986,6 +992,10 @@ def main():
     global MARKET
     if cfg.get("market", {}).get("enabled"):
         MARKET = btc_market.Market(cfg)
+    hl = None
+    if cfg.get("hyperliquid", {}).get("enabled") and not once:
+        hl = btc_hyperliquid.HL(cfg)
+        hl.start()
     whale = None
     if cfg.get("whale", {}).get("enabled") and not once:
         whale = btc_whale.Whale(cfg)
@@ -1025,7 +1035,7 @@ def main():
         while True:
             try:
                 if cmd:
-                    handle_commands(cmd, state, cfg, rows, shared, whale)
+                    handle_commands(cmd, state, cfg, rows, shared, whale, hl)
             except Exception as e:
                 log.exception("komut hata: %s", e)
             try:
@@ -1033,12 +1043,14 @@ def main():
                     whale.tick(tg, state)
                 if MARKET and not once:
                     MARKET.tick(state, tg)
+                if hl:
+                    hl.tick(tg, state)
             except Exception as e:
                 log.exception("balina/piyasa hata: %s", e)
             left = iv - (time.time() - t0)
             if left <= 0:
                 break
-            time.sleep(min(5, left) if cmd or whale else max(5, left))
+            time.sleep(min(5, left) if cmd or whale or hl else max(5, left))
         save_state(state)
 
 
