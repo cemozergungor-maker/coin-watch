@@ -1,0 +1,44 @@
+name: whale-backtest
+
+# Balina bildirimlerinin (btc_whale.py) gecmis veride testi. Sonuc: Actions ozet sayfasi + artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      days_per_year:
+        description: "Yil basina ornek gun"
+        required: false
+        default: "10"
+  push:
+    branches-ignore: [main]
+    paths:
+      - btc_whale_backtest.py
+      - .github/workflows/whale-backtest.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whale-backtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests numpy pandas
+      - name: Backtest
+        env:
+          DAYS_PER_YEAR: ${{ inputs.days_per_year || '10' }}
+        run: python -u btc_whale_backtest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whale-backtest
+          path: |
+            BALINA_TESTI_sonuc.md
+            whale_backtest_events.csv
