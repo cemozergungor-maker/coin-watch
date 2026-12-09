@@ -180,5 +180,18 @@
     "max_trades_per_day": 3,
     "check_interval_sec": 30,
     "_not": "btc_trader.py icin. mode: testnet (sahte para) | live (gercek; .env'de BINANCE_LIVE_CONFIRM=EVET de gerekir). GitHub'da calismaz, kendi bilgisayarinda calistir. profile: 'multi 15m' (15 indikator + formasyon oylamasi, btc_trend ile ayni sinyal) veya 'swing 4h/1h'. Backtestte ikisi de zararda: sadece testnet."
+  },
+  "whale": {
+    "enabled": true,
+    "order_pct_of_24h": 0.02,
+    "min_order_usd": 20000,
+    "max_order_usd": 500000,
+    "instant_x": 4,
+    "instant_cooldown_min": 10,
+    "instant_max_per_hour": 8,
+    "summary_min": 15,
+    "summary_min_net_x": 2,
+    "summary_top": 8,
+    "_not": "Binance SPOT, tum USDT ciftleri. Balina esigi = 24s hacmin %0.02'si (20K-500K $). Anlik: esigin 4 kati. Ozet: 15 dk'da net akis esigin 2 katini gecen coinler. Backtest edilmedi, bilgi."
   }
 }

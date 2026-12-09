@@ -36,6 +36,7 @@ from coin_watch import Telegram, load_env, fnum
 import btc_signals as bs
 import btc_ind15 as bi
 import btc_patterns as bp
+import btc_whale
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
@@ -715,7 +716,7 @@ def weekly_karne(state, cfg, tg):
 
 
 # Aynı bot coin_watch ile paylaşılıyor: isimler coin_watch komutlarıyla çakışmaz (coin_watch bunları yok sayar)
-BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm")
+BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm", "/balina")
 ALARM_HELP = ("Kullanım:\n/alarm BTC 47000 — fiyat bu seviyeye gelince haber ver\n/alarm — kurulu alarmlar\n"
               "/alarm sil 2 — 2 numaralı alarmı sil (/alarm sil hepsi)")
 
@@ -886,7 +887,7 @@ def coin_message(r, tg):
         log.warning("coin grafiği çizilemedi: %s", e)
 
 
-def handle_commands(tg, state, cfg, rows, shared):
+def handle_commands(tg, state, cfg, rows, shared, whale=None):
     """/btc, /coin SOL, /karne — sadece TELEGRAM_CHAT_ID sohbetinden.
     shared: bot coin_watch ile ortak. O zaman mesajlar okundu İŞARETLENMEZ (offset verilmez), coin_watch
     kendi komutlarını kaçırmasın; hangi mesajın cevaplandığı state["_cmd_seen"] ile izlenir."""
@@ -925,6 +926,11 @@ def handle_commands(tg, state, cfg, rows, shared):
             tg.send(karne_text(state, cfg))
         elif c == "/alarm":
             alarm_command(parts[1:], state, cfg, rows, tg)
+        elif c == "/balina":
+            if whale:
+                whale.command(parts[1:], tg)
+            else:
+                tg.send("Balina takibi kapalı (btc_config.json → whale.enabled).")
 
 
 def load_state():
@@ -962,6 +968,10 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
+    whale = None
+    if cfg.get("whale", {}).get("enabled") and not once:
+        whale = btc_whale.Whale(cfg)
+        whale.start()
     if not state.get("_started"):
         if tg.send("✅ btc_trend çalışıyor: " + ", ".join(cfg["symbols"])):
             state["_started"] = time.time()
@@ -997,13 +1007,18 @@ def main():
         while True:
             try:
                 if cmd:
-                    handle_commands(cmd, state, cfg, rows, shared)
+                    handle_commands(cmd, state, cfg, rows, shared, whale)
             except Exception as e:
                 log.exception("komut hata: %s", e)
+            try:
+                if whale:
+                    whale.tick(tg)
+            except Exception as e:
+                log.exception("balina hata: %s", e)
             left = iv - (time.time() - t0)
             if left <= 0:
                 break
-            time.sleep(min(5, left) if cmd else max(5, left))
+            time.sleep(min(5, left) if cmd or whale else max(5, left))
         save_state(state)
 
 
