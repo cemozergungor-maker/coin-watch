@@ -192,6 +192,52 @@
     "summary_min": 15,
     "summary_min_net_x": 2,
     "summary_top": 8,
-    "_not": "Binance SPOT, tum USDT ciftleri. Balina esigi = 24s hacmin %0.02'si (20K-500K $). Anlik: esigin 4 kati. Ozet: 15 dk'da net akis esigin 2 katini gecen coinler. Backtest edilmedi, bilgi."
+    "_not": "Binance SPOT, tum USDT ciftleri. Balina esigi = 24s hacmin %0.02'si (20K-500K $). Anlik: esigin 4 kati. Ozet: 15 dk'da net akis esigin 2 katini gecen coinler. Backtest edilmedi, bilgi. Hacim patlamasi: 5 dk hacim normalin 5 kati + fiyat >= %1.5. Duvar: %0.3-2 uzaklikta, kova medyaninin 5 kati, 2 dk duran.",
+    "spike_x": 5,
+    "spike_pct": 1.5,
+    "spike_min_usd": 100000,
+    "spike_cooldown_min": 30,
+    "spike_max_per_hour": 6,
+    "walls": {
+      "enabled": true,
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT",
+        "SOLUSDT"
+      ],
+      "range_pct": [
+        0.3,
+        2.0
+      ],
+      "x": 5,
+      "min_usd": {
+        "BTCUSDT": 2000000,
+        "ETHUSDT": 1000000,
+        "default": 300000
+      },
+      "persist_sec": 120,
+      "cooldown_min": 120,
+      "poll_sec": 60,
+      "max_per_hour": 4
+    }
+  },
+  "market": {
+    "enabled": true,
+    "ann_interval_min": 5,
+    "ann_skip": [
+      "Stock",
+      "bStocks",
+      "TradFi",
+      "Securities"
+    ],
+    "premium_interval_sec": 60,
+    "premium_pct": 0.1,
+    "premium_exit_pct": 0.05,
+    "premium_cooldown_min": 60,
+    "macro_impact": [
+      "High"
+    ],
+    "macro_before_min": 60,
+    "_not": "Binance duyuru (yeni listeleme/delist) + yeni spot ciftleri, Coinbase primi, korku endeksi/dominans/stablecoin (gun sonu ve /piyasa), ABD yuksek etkili veri takvimi (60 dk once uyari). Kapatmak icin ann/pairs/cbp/macro: false."
   }
 }
