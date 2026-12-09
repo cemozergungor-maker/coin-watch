@@ -164,3 +164,7 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Bildirim: anlık (eşiğin 4 katı tek emir, coin başı 10 dk bekleme, saatte en fazla 8), 15 dk özet (net akış ≥ 2× eşik), `/balina`, `/balina SOL`, `/balina 240`. coin_watch `/balina`'yı yok sayar.
 - Backtest yok. Önceki arşiv testinde taker akışı kısa vadede kenar vermemişti; balina büyüklüğündeki emirlerin saatlik/günlük etkisi ayrıca test edilmedi (istenirse Binance arşiv aggTrades ile yapılabilir).
 
+## 24. Piyasa eklentileri + balina backtesti (9 Aralık 2026)
+- Kullanıcı "tüm önerilerini uygula" dedi. `btc_market.py`: Binance yeni listeleme/delist duyuruları + yeni spot çiftleri, Coinbase primi (±%0.1), korku endeksi/dominans/stablecoin (gün sonu + `/piyasa`), ABD yüksek etkili veri takvimi (60 dk önce). `btc_whale.py`'ye: 5 dk hacim patlaması, BTC/ETH/SOL emir defteri duvarları, bildirim karnesi (`/balina karne`, haftalık karne).
+- Balina backtesti (`btc_whale_backtest.py`, GitHub `whale-backtest.yml`, `docs/BALINA_TESTI.md`): 10 coin, 2022–25, yıl başına 10 gün, ~30 bin olay. **Hiçbiri çıtayı geçmedi.** Balina emri/net akış yönü yazı tura (isabet %47, ort ≈ −%0.02). Hacim patlamasından sonra fiyat geri dönüyor (4s −%0.6/−%0.8, t ≈ −2.7/−2.9, 126 olay) — sonradan görülen ters yön, ayrı testle doğrulanmadan kullanılmaz.
+

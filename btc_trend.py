@@ -37,6 +37,9 @@ import btc_signals as bs
 import btc_ind15 as bi
 import btc_patterns as bp
 import btc_whale
+import btc_market
+
+MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
@@ -702,6 +705,9 @@ def karne_text(state, cfg, days=7):
     if tot_all["n"]:
         lines.append(f"Tüm zamanlar: {tot_all['n']} sinyal, isabet %{tot_all['win'] / tot_all['n'] * 100:.0f}, "
                      f"toplam <b>{tot_all['R']:+.1f}R</b>")
+    wl = btc_whale.karne_lines(state, days)
+    if wl:
+        lines += [""] + wl
     lines.append("<i>Gerçek zamanlı sinyal sonucu, maliyet (%0.14) dahil. Bilgi amaçlıdır, yatırım tavsiyesi değildir.</i>")
     return "\n".join(lines)
 
@@ -716,7 +722,7 @@ def weekly_karne(state, cfg, tg):
 
 
 # Aynı bot coin_watch ile paylaşılıyor: isimler coin_watch komutlarıyla çakışmaz (coin_watch bunları yok sayar)
-BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm", "/balina")
+BTC_CMDS = ("/btc", "/coin", "/karne", "/alarm", "/balina", "/piyasa")
 ALARM_HELP = ("Kullanım:\n/alarm BTC 47000 — fiyat bu seviyeye gelince haber ver\n/alarm — kurulu alarmlar\n"
               "/alarm sil 2 — 2 numaralı alarmı sil (/alarm sil hepsi)")
 
@@ -803,6 +809,13 @@ def daily_text(state, cfg, rows, day):
     if still:
         lines.append("<b>Hâlâ açık</b>")
         lines += [signal_card(r, o) for r, o in still]
+    if MARKET:
+        try:
+            ctx = MARKET.context_lines()
+            if ctx:
+                lines += ["", "<b>Piyasa</b>"] + ctx
+        except Exception as e:  # noqa: BLE001
+            log.warning("piyasa bağlamı alınamadı: %s", e)
     lines.append("<i>Bilgi amaçlıdır, yatırım tavsiyesi değildir.</i>")
     return "\n".join(lines)
 
@@ -928,9 +941,11 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None):
             alarm_command(parts[1:], state, cfg, rows, tg)
         elif c == "/balina":
             if whale:
-                whale.command(parts[1:], tg)
+                whale.command(parts[1:], tg, state)
             else:
                 tg.send("Balina takibi kapalı (btc_config.json → whale.enabled).")
+        elif c == "/piyasa":
+            tg.send(MARKET.piyasa_text(state) if MARKET else "Piyasa modülü kapalı (btc_config.json → market.enabled).")
 
 
 def load_state():
@@ -968,6 +983,9 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
+    global MARKET
+    if cfg.get("market", {}).get("enabled"):
+        MARKET = btc_market.Market(cfg)
     whale = None
     if cfg.get("whale", {}).get("enabled") and not once:
         whale = btc_whale.Whale(cfg)
@@ -1012,9 +1030,11 @@ def main():
                 log.exception("komut hata: %s", e)
             try:
                 if whale:
-                    whale.tick(tg)
+                    whale.tick(tg, state)
+                if MARKET and not once:
+                    MARKET.tick(state, tg)
             except Exception as e:
-                log.exception("balina hata: %s", e)
+                log.exception("balina/piyasa hata: %s", e)
             left = iv - (time.time() - t0)
             if left <= 0:
                 break
