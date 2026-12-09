@@ -239,5 +239,33 @@
     ],
     "macro_before_min": 60,
     "_not": "Binance duyuru (yeni listeleme/delist) + yeni spot ciftleri, Coinbase primi, korku endeksi/dominans/stablecoin (gun sonu ve /piyasa), ABD yuksek etkili veri takvimi (60 dk once uyari). Kapatmak icin ann/pairs/cbp/macro: false."
+  },
+  "hyperliquid": {
+    "enabled": true,
+    "coins": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "HYPE",
+      "XRP",
+      "BNB",
+      "DOGE",
+      "ADA",
+      "TRX",
+      "AVAX",
+      "LINK"
+    ],
+    "min_usd": {
+      "BTC": 1000000,
+      "ETH": 500000,
+      "HYPE": 500000,
+      "SOL": 250000,
+      "default": 100000
+    },
+    "merge_sec": 2,
+    "cooldown_min": 10,
+    "max_per_hour": 10,
+    "show_reduce": true,
+    "_not": "Hyperliquid trades akisi + cuzdan pozisyonu. Esigi gecen tek emirde: acti/buyuttu/cevirdi/azaltti/kapatti, kaldirac, tasfiye fiyati, hesap degeri. Acilislar balina karnesinde ('hl'). Backtest yok."
   }
 }

@@ -1041,6 +1041,7 @@ HELP = """🤖 <b>Komutlar</b>
 /alarm BTC 47000 — fiyat alarmı · /alarm — liste · /alarm sil 2 (btc_trend)
 /balina · /balina SOL · /balina 240 · /balina karne — Binance spot balina emirleri (btc_trend)
 /piyasa — korku endeksi, dominans, stablecoin, Coinbase primi, ABD veri takvimi (btc_trend)
+/hl · /hl BTC · /hl 240 — Hyperliquid büyük long/short pozisyonları (btc_trend)
 <i>Not: Bot komutları bir sonraki kontrolde (en geç ~30 dk) okur.</i>"""
 
 
@@ -1135,7 +1136,7 @@ def process_commands(tg: Telegram, state: dict, tokens: list, cfg: dict) -> dict
                 st["pos_cost"] = val
                 st.pop("cost_estimated", None)
                 tg.send(f"✅ {t['name']} maliyeti {fmt_usd(val)} olarak ayarlandı.")
-        elif cmd in ("/btc", "/coin", "/karne", "/alarm", "/balina", "/piyasa"):
+        elif cmd in ("/btc", "/coin", "/karne", "/alarm", "/balina", "/piyasa", "/hl"):
             continue  # bunları btc_trend.py cevaplar (aynı bot)
         else:
             tg.send("Bilinmeyen komut. /yardim yaz.")

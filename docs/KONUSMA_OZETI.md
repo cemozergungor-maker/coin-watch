@@ -173,3 +173,10 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Soru: 10 coin, 130 USDT, her gün işlem, test döneminde günde ≥%1 net. Plan + çıtalar testten önce `docs/CEO_GUNLUK_YUZDE1/plan.md`'ye yazıldı.
 - 2 tur, 74 varyant (`btc_ceo_daily1_backtest.py`, `btc_ceo_round2_backtest.py`): kesitsel momentum/ters dönüş, gün içi momentum, hacim patlaması tersi (balina ipucu), kesitsel funding taşıma (+ yeni 10 coinde doğrulama), 4 saatlik saat blokları. Eğitimde seçilenlerin hepsi testte ≈0 ya da negatif; en iyisi +%0.027/gün (hedefin 1/37'si), %1 için 36x kaldıraç → 130 USDT 1.25'e iner. Eğitimde bile en iyi +%0.32/gün.
 - %1/gün için maliyet sonrası yıllık Sharpe ≥4–5 gerekiyor; literatür ~1–2. **Bulunamadı.** En yakın sağlam seçenek BTC fonlama arbitrajı (~%+3.4/yıl, hedefin ~1/110'u; 1x short bacak 2024'te tasfiye riski). Canlı sisteme dokunulmadı. Rapor: `docs/CEO_GUNLUK_YUZDE1_RAPORU.md`.
+
+## 25. Hyperliquid büyük pozisyon takibi (10 Aralık 2026)
+- Kullanıcı coinlerde anlık büyük long/short açılışlarını sordu. Binance'te açılış/kapanış ayrımı yok (büyük emir + OI değişimiyle tahmin, fapi GitHub'dan 451 → sadece yerel). Hyperliquid'de cüzdan pozisyonları herkese açık; kullanıcı onu seçti.
+- `btc_hyperliquid.py`: trades akışında taker cüzdanı + 2 sn birleştirme; eşiği geçen emirde `clearinghouseState` ile önceki/sonraki pozisyon → açtı/büyüttü/çevirdi/azalttı/kapattı, kaldıraç, tasfiye fiyatı, hesap değeri, explorer linki. Coin başı/cüzdan 10 dk bekleme, saatte ≤10 mesaj. `/hl` son 60 dk özet. Açılışlar `_whale_log`'a (`hl`) → 1s/4s isabet karnesi.
+- Hyperliquid hacmi (o gün): BTC 3.2B $, ETH 0.86B, HYPE 0.36B, SOL 0.18B; diğer 10 coin 2–32M $. GitHub runner'dan erişim test edildi. Kuru çalıştırmada ör. 151K $ hesapla 40x 5.9M $ BTC short açılışı yakalandı.
+- Backtest yok (geçmiş cüzdan verisi yok); karne canlıda ölçecek.
+

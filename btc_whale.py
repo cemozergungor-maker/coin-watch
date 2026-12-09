@@ -384,7 +384,8 @@ def note(state, kind, sym, side, px):
 def karne_lines(state, days=7):
     """Bildirimlerden 1 / 4 saat sonra fiyat bildirilen yone gitti mi? (isabet + ortalama %)"""
     lg = [e for e in state.get("_whale_log") or [] if time.time() - e["t"] <= days * 86400]
-    names = {"anlik": "Anlık balina emri", "ozet": "15 dk net akış", "hacim": "Hacim patlaması"}
+    names = {"anlik": "Anlık balina emri", "ozet": "15 dk net akış", "hacim": "Hacim patlaması",
+             "hl": "Hyperliquid pozisyon açılışı"}
     L = []
     for k, nm in names.items():
         ev = [e for e in lg if e["k"] == k]
