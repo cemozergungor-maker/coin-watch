@@ -168,3 +168,8 @@ PR durumu: #1–#4 merge edildi. `btc-trend` branch'inde main'de olmayan backtes
 - Kullanıcı "tüm önerilerini uygula" dedi. `btc_market.py`: Binance yeni listeleme/delist duyuruları + yeni spot çiftleri, Coinbase primi (±%0.1), korku endeksi/dominans/stablecoin (gün sonu + `/piyasa`), ABD yüksek etkili veri takvimi (60 dk önce). `btc_whale.py`'ye: 5 dk hacim patlaması, BTC/ETH/SOL emir defteri duvarları, bildirim karnesi (`/balina karne`, haftalık karne).
 - Balina backtesti (`btc_whale_backtest.py`, GitHub `whale-backtest.yml`, `docs/BALINA_TESTI.md`): 10 coin, 2022–25, yıl başına 10 gün, ~30 bin olay. **Hiçbiri çıtayı geçmedi.** Balina emri/net akış yönü yazı tura (isabet %47, ort ≈ −%0.02). Hacim patlamasından sonra fiyat geri dönüyor (4s −%0.6/−%0.8, t ≈ −2.7/−2.9, 126 olay) — sonradan görülen ters yön, ayrı testle doğrulanmadan kullanılmaz.
 
+
+## 25. CEO testi: "günde %1" (9 Aralık 2026, gece)
+- Soru: 10 coin, 130 USDT, her gün işlem, test döneminde günde ≥%1 net. Plan + çıtalar testten önce `docs/CEO_GUNLUK_YUZDE1/plan.md`'ye yazıldı.
+- 2 tur, 74 varyant (`btc_ceo_daily1_backtest.py`, `btc_ceo_round2_backtest.py`): kesitsel momentum/ters dönüş, gün içi momentum, hacim patlaması tersi (balina ipucu), kesitsel funding taşıma (+ yeni 10 coinde doğrulama), 4 saatlik saat blokları. Eğitimde seçilenlerin hepsi testte ≈0 ya da negatif; en iyisi +%0.027/gün (hedefin 1/37'si), %1 için 36x kaldıraç → 130 USDT 1.25'e iner. Eğitimde bile en iyi +%0.32/gün.
+- %1/gün için maliyet sonrası yıllık Sharpe ≥4–5 gerekiyor; literatür ~1–2. **Bulunamadı.** En yakın sağlam seçenek BTC fonlama arbitrajı (~%+3.4/yıl, hedefin ~1/110'u; 1x short bacak 2024'te tasfiye riski). Canlı sisteme dokunulmadı. Rapor: `docs/CEO_GUNLUK_YUZDE1_RAPORU.md`.
