@@ -57,6 +57,8 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 - **Veri kaydı (isteğe bağlı, kullanıcı kapattı):** sadece arşivde olmayan tasfiye + saniye altı defter için anlamlı.
 - **Fonlama arbitrajı backtest edildi (`btc_funding_arb_backtest.py`, `docs/FUNDING_ARB_TESTI.md`, 6 Aralık 2026):** spot long + perp short, gerçek funding + baz + %0.3 gidiş-dönüş, 10 coin 2020–2026. Hep açık (L=1): eğitim yılları iyi (2021 %+11–24), test 2024–26 medyan **%+2.9/yıl**, 6/10 coinde her test yılı pozitif → önceden sabit çıtayı (medyan >%3, ≥7/10) kıl payı geçmedi. Funding filtreli sürüm daha kötü (%+1.8). 130 USDT ile ≈ +2 USDT/yıl; USDT faizinden iyi değil.
 
+- **"Günde %1" CEO testi (`btc_ceo_daily1_backtest.py`, `btc_ceo_round2_backtest.py`, `docs/CEO_GUNLUK_YUZDE1_RAPORU.md`, 9 Aralık 2026):** 74 varyant (kesitsel momentum/ters dönüş, gün içi momentum, hacim patlaması tersi, kesitsel funding taşıma + yeni 10 coin, saat blokları); eğitimde seçilenlerin hepsi testte ≈0/negatif, en iyisi +%0.027/gün. %1/gün için Sharpe ≥4–5 gerekir. **Bulunamadı**; en yakın: BTC fonlama arbitrajı ~%+3.4/yıl (1x short tasfiye riski). Canlıya eklenmedi.
+
 ## Çalışma şekli
 - Her yeni strateji fikrini önce **backtest et** (komisyon dahil, aynı mumda stop+hedef = önce stop, açık pozisyon dönem sonunda değerlenir, **en az 2-3 ayrı yıl**), sonra testnet, sonra gerçek.
 - Sonuçları dürüst raporla; kullanıcı ısrar etse de kaybettiren bir sistemi "kazandırır" diye sunma. Bilgi amaçlı olduğunu, yatırım tavsiyesi olmadığını belirt.
