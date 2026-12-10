@@ -181,6 +181,14 @@
     "check_interval_sec": 30,
     "_not": "btc_trader.py icin. mode: testnet (sahte para) | live (gercek; .env'de BINANCE_LIVE_CONFIRM=EVET de gerekir). GitHub'da calismaz, kendi bilgisayarinda calistir. profile: 'multi 15m' (15 indikator + formasyon oylamasi, btc_trend ile ayni sinyal) veya 'swing 4h/1h'. Backtestte ikisi de zararda: sadece testnet."
   },
+  "paper": {
+    "enabled": true,
+    "start_usdt": 130,
+    "max_open": 3,
+    "notify": true,
+    "notify_skip": false,
+    "_not": "Sanal hesap (btc_paper.py): btc_trend sinyallerini sahte bakiyeyle USDT cinsinden isler. Risk/kaldirac/gunluk limitler verilmezse trader bolumunden alinir. Dolum sinyal fiyatindan, maliyet (profil cost_pct) dahil, funding haric. /karne sanal ile tam rapor. Sifirlamak icin state'teki _paper anahtarini sil."
+  },
   "whale": {
     "enabled": true,
     "order_pct_of_24h": 0.02,

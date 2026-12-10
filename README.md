@@ -107,6 +107,14 @@ Swing'in örneklemi küçük (13 işlem); sonuç umut verici ama kanıt değil.
 
 **Telegram:** Varsayılan olarak coin_watch ile aynı bot ve sohbeti kullanır (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). Ayrı bir sohbete göndermek istersen `BTC_TELEGRAM_BOT_TOKEN` ve `BTC_TELEGRAM_CHAT_ID` secret'larını ekle.
 
+### Sanal hesap (paper trading)
+`btc_paper.py`, sinyalleri sahte bir bakiyeyle (varsayılan 130 USDT) USDT cinsinden işler. Kurallar `btc_trader` ile aynı: işlem başına %1 risk, en fazla 3x, en küçük emir kontrolü, günde en fazla 3 işlem, %3 günlük zarar limiti, TP1'de yarısı kapanır. 10 coin aynı hesapta, aynı anda en fazla 3 pozisyon (`paper.max_open`).
+
+- Açılış, TP1 ve kapanışta kısa Telegram mesajı (`🧾 Sanal hesap`). Açılamayan sinyaller sebebiyle sayılır.
+- `/karne sanal`: tam rapor (bakiye, açık pozisyonlar, sanal R ile backtest beklentisinin karşılaştırması). Haftalık karnede ve gün sonu özetinde de görünür.
+- Dolum sinyal fiyatından kabul edilir, maliyet dahil, **funding hariç** (GitHub'dan fapi'ye erişilemiyor). Sıfırlamak için `btc_state.json` içindeki `_paper` anahtarını sil.
+- Ayarlar: `btc_config.json` → `paper`. Test: `python tests_btc_paper.py`.
+
 Yerelde test: `python btc_trend.py --dry-run --once`
 
 Bilgi amaçlıdır, işlem açmaz. Yatırım tavsiyesi değildir.
