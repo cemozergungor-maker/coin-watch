@@ -39,8 +39,10 @@ import btc_patterns as bp
 import btc_whale
 import btc_market
 import btc_hyperliquid
+import btc_paper
 
 MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
+PAPER = None    # btc_paper.Paper — sanal hesap (main'de kurulur; sinyal olaylarını işler)
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "btc_config.json"
@@ -266,6 +268,8 @@ def close_signal(st, tg, sym, reason, exit_price):
     tg.send(f"🏁 <b>{sym} {SIDE[s]} kapandı</b> — {reason}\n"
             f"Giriş {p(pos['entry'])} → Çıkış {p(exit_price)}  |  Net sonuç <b>{r:+.2f}R</b> (maliyet dahil)\n"
             f"Toplam: {stt['n']} sinyal, isabet %{wr:.0f}, toplam {stt['sum_r']:+.1f}R")
+    if PAPER:
+        PAPER.close(sym, exit_price, reason, tg)
 
 
 def sizing(sym, entry, dist, cfg):
@@ -341,6 +345,8 @@ def check_signals(sym, sc, st, tg, res, data, cfg=None):
             pos["sl"] = pos["entry"]
             tg.send(f"🎯 <b>{sym} {SIDE[s]} TP1 geldi</b> ({p(pos['tp1'])})\n"
                     f"Stop girişe çekildi: {p(pos['entry'])}. Sıradaki hedef TP2 {p(pos['tp2'])}")
+            if PAPER:
+                PAPER.tp1(sym, pos["tp1"], tg)
         if tp_hit(favor, pos["tp2"], s, tpp):
             close_signal(st, tg, sym, "TP2 🎯🎯", pos["tp2"])
             return
@@ -441,6 +447,8 @@ def check_signals(sym, sc, st, tg, res, data, cfg=None):
         tg.send(text)
         if path:
             tg.send_photo(path, f"{sym} {gtf} — {SIDE[s]} sinyali")
+    if PAPER:
+        PAPER.open(sym, sym.split()[0], st["pos"], st["pos"]["cost_pct"], tg)
 
 
 def signal_status(st):
@@ -670,7 +678,11 @@ def status_message(rows, cfg, tg):
     return sent
 
 
-def karne_text(state, cfg, days=7):
+def prices_of(rows):
+    return {r["sym"]: r["price"] for r in rows or []}
+
+
+def karne_text(state, cfg, days=7, live_rows=None):
     """Kapanan sinyallerin karnesi: son `days` gün coin bazında + tüm zamanlar (maliyet dahil R)."""
     since = time.time() - days * 86400
     rows, tot_all = [], {"n": 0, "win": 0, "R": 0.0}
@@ -706,6 +718,8 @@ def karne_text(state, cfg, days=7):
     if tot_all["n"]:
         lines.append(f"Tüm zamanlar: {tot_all['n']} sinyal, isabet %{tot_all['win'] / tot_all['n'] * 100:.0f}, "
                      f"toplam <b>{tot_all['R']:+.1f}R</b>")
+    if PAPER:
+        lines += ["", PAPER.text(prices_of(live_rows), days)]
     wl = btc_whale.karne_lines(state, days)
     if wl:
         lines += [""] + wl
@@ -713,12 +727,12 @@ def karne_text(state, cfg, days=7):
     return "\n".join(lines)
 
 
-def weekly_karne(state, cfg, tg):
+def weekly_karne(state, cfg, tg, rows=None):
     """Pazar 21:00'den sonra (İstanbul) haftada bir karne gönderir."""
     now = datetime.now(ZoneInfo("Europe/Istanbul"))
     week = now.strftime("%G-%V")
     if now.weekday() == 6 and now.hour >= cfg.get("karne_hour", 21) and state.get("_karne_week") != week:
-        if tg.send(karne_text(state, cfg)) or tg.dry_run:
+        if tg.send(karne_text(state, cfg, live_rows=rows)) or tg.dry_run:
             state["_karne_week"] = week
 
 
@@ -810,6 +824,12 @@ def daily_text(state, cfg, rows, day):
     if still:
         lines.append("<b>Hâlâ açık</b>")
         lines += [signal_card(r, o) for r, o in still]
+    if PAPER:
+        eq, _ = PAPER.equity(prices_of(rows))
+        ps = PAPER.s
+        today = [x for x in ps["hist"] if same(x["t"])]
+        lines.append(f"🧾 Sanal hesap: bugün {len(today)} işlem kapandı, {sum(x['pnl'] for x in today):+.2f} USDT · "
+                     f"açıkla <b>{eq:.2f}</b> USDT (başlangıç {ps['start']:.0f}, {(eq - ps['start']) / ps['start'] * 100:+.1f}%)")
     if MARKET:
         try:
             ctx = MARKET.context_lines()
@@ -937,7 +957,10 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None, hl=None):
             else:
                 tg.send("Kullanım: /coin SOL\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
         elif c == "/karne":
-            tg.send(karne_text(state, cfg))
+            if len(parts) > 1 and parts[1].lower() in ("sanal", "paper"):
+                tg.send(PAPER.text(prices_of(rows)) if PAPER else "Sanal hesap kapalı (btc_config.json → paper.enabled).")
+            else:
+                tg.send(karne_text(state, cfg, live_rows=rows))
         elif c == "/alarm":
             alarm_command(parts[1:], state, cfg, rows, tg)
         elif c == "/balina":
@@ -989,9 +1012,11 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
-    global MARKET
+    global MARKET, PAPER
     if cfg.get("market", {}).get("enabled"):
         MARKET = btc_market.Market(cfg)
+    if cfg.get("paper", {}).get("enabled"):
+        PAPER = btc_paper.Paper(cfg, state)
     hl = None
     if cfg.get("hyperliquid", {}).get("enabled") and not once:
         hl = btc_hyperliquid.HL(cfg)
@@ -1017,7 +1042,7 @@ def main():
             send_status(rows, cfg, state, tg)
         except Exception as e:
             log.exception("durum mesajı hata: %s", e)
-        for fn in (lambda: weekly_karne(state, cfg, tg), lambda: daily_summary(state, cfg, rows, tg),
+        for fn in (lambda: weekly_karne(state, cfg, tg, rows), lambda: daily_summary(state, cfg, rows, tg),
                    lambda: check_alarms(state, rows, tg)):
             try:
                 fn()
