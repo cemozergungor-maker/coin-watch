@@ -41,8 +41,10 @@ import btc_market
 import btc_hyperliquid
 import btc_paper
 import btc_donchian
+import btc_choch
 
 MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
+CHOCH = None    # btc_choch.Choch — CHoCH 4h sanal hesap (ileri test)
 DONCH = None    # btc_donchian.Donchian — Donchian 20/10 sanal portföy (ileri test)
 PAPER = None    # btc_paper.Paper — sanal hesap (main'de kurulur; sinyal olaylarını işler)
 
@@ -834,6 +836,8 @@ def daily_text(state, cfg, rows, day):
                      f"açıkla <b>{eq:.2f}</b> USDT (başlangıç {ps['start']:.0f}, {(eq - ps['start']) / ps['start'] * 100:+.1f}%)")
     if DONCH:
         lines.append(DONCH.summary_line(prices_of(rows)))
+    if CHOCH:
+        lines.append(CHOCH.summary_line(prices_of(rows)))
     if MARKET:
         try:
             ctx = MARKET.context_lines()
@@ -961,7 +965,9 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None, hl=None):
             else:
                 tg.send("Kullanım: /coin SOL\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
         elif c == "/karne":
-            if len(parts) > 1 and parts[1].lower() == "donchian":
+            if len(parts) > 1 and parts[1].lower() == "choch":
+                tg.send(CHOCH.text(prices_of(rows)) if CHOCH else "CHoCH sanal hesap kapalı (btc_config.json → choch.enabled).")
+            elif len(parts) > 1 and parts[1].lower() == "donchian":
                 tg.send(DONCH.text(prices_of(rows)) if DONCH else "Donchian sanal portföy kapalı (btc_config.json → donchian.enabled).")
             elif len(parts) > 1 and parts[1].lower() in ("sanal", "paper"):
                 tg.send(PAPER.text(prices_of(rows)) if PAPER else "Sanal hesap kapalı (btc_config.json → paper.enabled).")
@@ -1018,13 +1024,15 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
-    global MARKET, PAPER, DONCH
+    global MARKET, PAPER, DONCH, CHOCH
     if cfg.get("market", {}).get("enabled"):
         MARKET = btc_market.Market(cfg)
     if cfg.get("paper", {}).get("enabled"):
         PAPER = btc_paper.Paper(cfg, state)
     if cfg.get("donchian", {}).get("enabled"):
         DONCH = btc_donchian.Donchian(cfg, state)
+    if cfg.get("choch", {}).get("enabled"):
+        CHOCH = btc_choch.Choch(cfg, state)
     hl = None
     if cfg.get("hyperliquid", {}).get("enabled") and not once:
         hl = btc_hyperliquid.HL(cfg)
@@ -1051,7 +1059,8 @@ def main():
         except Exception as e:
             log.exception("durum mesajı hata: %s", e)
         for fn in (lambda: weekly_karne(state, cfg, tg, rows), lambda: daily_summary(state, cfg, rows, tg),
-                   lambda: check_alarms(state, rows, tg), lambda: DONCH and DONCH.tick(tg)):
+                   lambda: check_alarms(state, rows, tg), lambda: DONCH and DONCH.tick(tg),
+                   lambda: CHOCH and CHOCH.tick(tg)):
             try:
                 fn()
             except Exception as e:
