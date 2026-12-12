@@ -284,5 +284,17 @@
     "cost_side_pct": 0.1,
     "notify": true,
     "_not": "Donchian 20/10 sanal portfoy (btc_donchian.py): 10 coin, sadece long, spot, kaldiracsiz. Gunluk UTC kapanistan sonra: kapanis 20 gunluk zirvenin ustunde -> al (degerin 1/10'u), 10 gunluk dibin altinda -> sat. Backtest: docs/PRO_STRATEJI_TESTI.md. /karne donchian ile rapor. Sifirlamak icin state'teki _donchian anahtarini sil."
+  },
+  "choch": {
+    "enabled": true,
+    "start_usdt": 130,
+    "risk_pct": 1.0,
+    "max_leverage": 3,
+    "max_open": 10,
+    "cost_pct": 0.14,
+    "target_r": 2.0,
+    "max_bars": 30,
+    "notify": true,
+    "_not": "CHoCH 4h sanal hesap (btc_choch.py): 10 coin, 4h yapi kirilimi, EMA200 yonunde, long+short, stop son salinim, hedef 2R, en fazla 30 mum. Backtestte secim kuralini gecmedi (kil payi aday, docs/PRICE_ACTION_TESTI.md); kullanici istegiyle ileri test. /karne choch ile rapor. Sifirlamak icin state'teki _choch anahtarini sil."
   }
 }
