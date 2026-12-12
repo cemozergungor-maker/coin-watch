@@ -61,6 +61,8 @@ Ayarlar: `btc_config.json` (`signals` profilleri, `trader` bölümü). Telegram 
 
 - **"Günde %1" CEO testi (`btc_ceo_daily1_backtest.py`, `btc_ceo_round2_backtest.py`, `docs/CEO_GUNLUK_YUZDE1_RAPORU.md`, 9 Aralık 2026):** 74 varyant (kesitsel momentum/ters dönüş, gün içi momentum, hacim patlaması tersi, kesitsel funding taşıma + yeni 10 coin, saat blokları); eğitimde seçilenlerin hepsi testte ≈0/negatif, en iyisi +%0.027/gün. %1/gün için Sharpe ≥4–5 gerekir. **Bulunamadı**; en yakın: BTC fonlama arbitrajı ~%+3.4/yıl (1x short tasfiye riski). Canlıya eklenmedi.
 
+- **Açılış aralığı kırılımı / ORB (`btc_orb_backtest.py`, `docs/ORB_TESTI.md`, 12 Aralık 2026):** Instagram reel'indeki day-trader-skill reposundan (ABD hisseleri, sadece long, kripto engelli; kendi TSLA örneği 33 işlem −0.06R). Kriptoya uyarlandı: seans US 09:30 NY veya UTC 00:00, aralık 15/30/60 dk, 15m kapanış kırılımı, stop aralık ortası/ucu, hedef 1R/2R, seans sonu çıkış, long / L+S → 48 ayar, 10 coin. **0/48 çıtayı geçti, testte net pozitif 0/48**; eğitimde seçilen (US 60dk uç-stop 2R long) test 3894 işlem −376R, t −7.3, 7 yılın hepsi negatif. US seansı brüt hafif pozitif (≈+0.01–0.06R/işlem), maliyet (~0.1–0.2R) yiyor; UTC seansı brütte bile negatif.
+
 ## Çalışma şekli
 - Her yeni strateji fikrini önce **backtest et** (komisyon dahil, aynı mumda stop+hedef = önce stop, açık pozisyon dönem sonunda değerlenir, **en az 2-3 ayrı yıl**), sonra testnet, sonra gerçek.
 - Sonuçları dürüst raporla; kullanıcı ısrar etse de kaybettiren bir sistemi "kazandırır" diye sunma. Bilgi amaçlı olduğunu, yatırım tavsiyesi olmadığını belirt.
