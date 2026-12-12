@@ -1,4 +1,12 @@
-"""CHoCH 4h sanal hesabı (ileri test): btc_price_action_backtest.py'deki "D Yapı kırılımı, 4h, EMA200 filtreli".
+"""4h price action sanal hesapları (ileri test): btc_price_action_backtest.py'deki iki kıl payı ayar.
+  CHoCH 4h  = "D Yapı kırılımı, 4h, EMA200 filtreli"   (Choch, state _choch, config choch)
+  İç mum 4h = "E İç mum kırılımı, 4h, EMA200 filtreli" (Choch(rule="E"), state _insidebar, config insidebar)
+
+İç mum kuralı: bir önceki mum ana mumun içinde (iç mum); kapanış ana mumun tepesinin üstünde → LONG, stop ana
+mumun dibi (dibinin altında → SHORT, stop ana mumun tepesi). Diğer her şey CHoCH ile aynı. Backtest: eğitimde seçilen
+ayar buydu; test 1557 işlem +94R, +0.06R/işlem, t 1.8 (çıta 2) → kıl payı geçmedi.
+
+CHoCH ayrıntıları:
 
 UYARI: Bu ayar önceden yazılan seçim kuralını geçmedi (eğitimde 1h sürüm seçilmişti). Testte +78R, t 2.5, 7 yılın
 6'sı pozitif ama işlem başı kenar küçük (+0.09R). Kullanıcı isteğiyle ileri test için eklendi.
@@ -21,9 +29,18 @@ import btc_signals as bs
 
 H4 = 4 * 3_600_000
 K = 5
-TAG = "CHoCH 4h"
-WARN = ("<i>CHoCH 4h backtestte kıl payı aday (seçim kuralını geçmedi, işlem başı +0.09R). Sahte paradır, "
-        "yatırım tavsiyesi değildir.</i>")
+RULES = {
+    "D": dict(tag="CHoCH 4h", icon="🔀", state="_choch", cfg="choch",
+              warn="<i>CHoCH 4h backtestte kıl payı aday (seçim kuralını geçmedi, işlem başı +0.09R). Sahte paradır, "
+                   "yatırım tavsiyesi değildir.</i>",
+              rule="4h yapı kırılımı (alçalan tepeler varken son tepenin üstünde kapanış → long, simetrik short), "
+                   "stop son salınım"),
+    "E": dict(tag="İç mum 4h", icon="📦", state="_insidebar", cfg="insidebar",
+              warn="<i>İç mum 4h backtestte kıl payı aday (t 1.8, çıta 2; işlem başı +0.06R, maliyet 2 katına çıkınca "
+                   "≈0). Sahte paradır, yatırım tavsiyesi değildir.</i>",
+              rule="4h iç mum kırılımı (iç mumdan sonra kapanış ana mumun tepesinin üstünde → long, dibinin altında "
+                   "→ short), stop ana mumun karşı ucu"),
+}
 
 
 def ema(x, n):
@@ -63,15 +80,32 @@ def choch_signals(h, l, c):
     return out
 
 
+def inside_signals(h, l, c):
+    """(j, yön, stop) listesi — btc_price_action_backtest.signals(..., 'E') ile aynı."""
+    out = []
+    for j in range(2, len(c)):
+        if h[j - 1] < h[j - 2] and l[j - 1] > l[j - 2]:
+            if c[j] > h[j - 2]:
+                out.append((j, 1, l[j - 2]))
+            elif c[j] < l[j - 2]:
+                out.append((j, -1, h[j - 2]))
+    return out
+
+
 class _Acct(btc_paper.Paper):
+    head = ""
+
     def _say(self, tg, msg):
         if self.notify and tg:
-            tg.send(f"🔀 <b>{TAG} sanal</b> " + msg)
+            tg.send(self.head + msg)
 
 
 class Choch:
-    def __init__(self, cfg, state, fetch=None):
-        cc = cfg.get("choch", {})
+    def __init__(self, cfg, state, fetch=None, rule="D"):
+        self.rule, R = rule, RULES[rule]
+        self.tag, self.icon, self.warn, self.rule_txt = R["tag"], R["icon"], R["warn"], R["rule"]
+        self.sig_fn = choch_signals if rule == "D" else inside_signals
+        cc = cfg.get(R["cfg"], {})
         self.coins = cc.get("symbols") or cfg["symbols"]
         self.cost = cc.get("cost_pct", 0.14)
         self.target = cc.get("target_r", 2.0)
@@ -84,12 +118,13 @@ class Choch:
                             daily_loss_limit_pct=cc.get("daily_loss_limit_pct", 100),
                             max_open=cc.get("max_open", 10), notify=cc.get("notify", True), notify_skip=False)
         sub["signals"] = []
-        self.s = state.setdefault("_choch", {})
+        self.s = state.setdefault(R["state"], {})
         self.acct = _Acct(sub, {"_paper": self.s})
+        self.acct.head = f"{self.icon} <b>{self.tag} sanal</b> "
         self.s.setdefault("meta", {})
 
     def key(self, sym):
-        return f"{sym} [{TAG}]"
+        return f"{sym} [{self.tag}]"
 
     def tick(self, tg=None, now=None):
         """Her 4 saatlik mum kapanışından sonra bir kez. Dönüş: bir şey yapıldıysa True."""
@@ -121,7 +156,7 @@ class Choch:
                 continue
             self.s["meta"].pop(key, None)
             j = len(c) - 1
-            sig = [s for s in choch_signals(h, l, c) if s[0] == j]
+            sig = [s for s in self.sig_fn(h, l, c) if s[0] == j]
             if not sig:
                 continue
             _, d, stop = sig[0]
@@ -137,8 +172,8 @@ class Choch:
             if key in self.s["pos"]:
                 self.s["meta"][key] = dict(stop=stop, target=T, t_entry=int(bar * H4), side=d)
                 if tg:
-                    tg.send(f"🔀 {sym.replace('USDT', '')} {'LONG' if d == 1 else 'SHORT'} · giriş {E:,.6g} · stop "
-                            f"{stop:,.6g} · hedef {T:,.6g} (2R) · en geç 5 gün\n" + WARN)
+                    tg.send(f"{self.icon} {sym.replace('USDT', '')} {'LONG' if d == 1 else 'SHORT'} · giriş {E:,.6g} · stop "
+                            f"{stop:,.6g} · hedef {T:,.6g} (2R) · en geç 5 gün\n" + self.warn)
                 did = True
         self.s["bar"] = bar
         return did
@@ -166,15 +201,14 @@ class Choch:
     def summary_line(self, prices):
         eq, _ = self.acct.equity(prices)
         st = self.s
-        return (f"🔀 {TAG} sanal: <b>{eq:.2f}</b> USDT ({(eq - st['start']) / st['start'] * 100:+.1f}%), "
+        return (f"{self.icon} {self.tag} sanal: <b>{eq:.2f}</b> USDT ({(eq - st['start']) / st['start'] * 100:+.1f}%), "
                 f"açık {len(st['pos'])}, kapanan {len(st['hist'])}")
 
     def text(self, prices):
         body = self.acct.text(prices)
-        body = body.replace("🧾 <b>Sanal hesap</b>", f"🔀 <b>{TAG} sanal hesap</b>", 1)
+        body = body.replace("🧾 <b>Sanal hesap</b>", f"{self.icon} <b>{self.tag} sanal hesap</b>", 1)
         lines = [x for x in body.split("\n") if not x.startswith("<i>Kurallar")]
-        lines.append("<i>Kural: 4h yapı kırılımı (alçalan tepeler varken son tepenin üstünde kapanış → long, simetrik "
-                     "short), EMA200 yönünde, stop son salınım, hedef 2R, en fazla 5 gün. İşlem başı %1 risk, ≤3x, "
+        lines.append(f"<i>Kural: {self.rule_txt}, EMA200 yönünde, hedef 2R, en fazla 5 gün. İşlem başı %1 risk, ≤3x, "
                      "%0.14 maliyet, funding hariç.</i>")
-        lines.append(WARN)
+        lines.append(self.warn)
         return "\n".join(lines)
