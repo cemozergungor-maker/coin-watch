@@ -40,8 +40,10 @@ import btc_whale
 import btc_market
 import btc_hyperliquid
 import btc_paper
+import btc_donchian
 
 MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
+DONCH = None    # btc_donchian.Donchian — Donchian 20/10 sanal portföy (ileri test)
 PAPER = None    # btc_paper.Paper — sanal hesap (main'de kurulur; sinyal olaylarını işler)
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -830,6 +832,8 @@ def daily_text(state, cfg, rows, day):
         today = [x for x in ps["hist"] if same(x["t"])]
         lines.append(f"🧾 Sanal hesap: bugün {len(today)} işlem kapandı, {sum(x['pnl'] for x in today):+.2f} USDT · "
                      f"açıkla <b>{eq:.2f}</b> USDT (başlangıç {ps['start']:.0f}, {(eq - ps['start']) / ps['start'] * 100:+.1f}%)")
+    if DONCH:
+        lines.append(DONCH.summary_line(prices_of(rows)))
     if MARKET:
         try:
             ctx = MARKET.context_lines()
@@ -957,7 +961,9 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None, hl=None):
             else:
                 tg.send("Kullanım: /coin SOL\nCoinler: " + " ".join(x.replace("USDT", "") for x in cfg["symbols"]))
         elif c == "/karne":
-            if len(parts) > 1 and parts[1].lower() in ("sanal", "paper"):
+            if len(parts) > 1 and parts[1].lower() == "donchian":
+                tg.send(DONCH.text(prices_of(rows)) if DONCH else "Donchian sanal portföy kapalı (btc_config.json → donchian.enabled).")
+            elif len(parts) > 1 and parts[1].lower() in ("sanal", "paper"):
                 tg.send(PAPER.text(prices_of(rows)) if PAPER else "Sanal hesap kapalı (btc_config.json → paper.enabled).")
             else:
                 tg.send(karne_text(state, cfg, live_rows=rows))
@@ -1012,11 +1018,13 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
-    global MARKET, PAPER
+    global MARKET, PAPER, DONCH
     if cfg.get("market", {}).get("enabled"):
         MARKET = btc_market.Market(cfg)
     if cfg.get("paper", {}).get("enabled"):
         PAPER = btc_paper.Paper(cfg, state)
+    if cfg.get("donchian", {}).get("enabled"):
+        DONCH = btc_donchian.Donchian(cfg, state)
     hl = None
     if cfg.get("hyperliquid", {}).get("enabled") and not once:
         hl = btc_hyperliquid.HL(cfg)
@@ -1043,7 +1051,7 @@ def main():
         except Exception as e:
             log.exception("durum mesajı hata: %s", e)
         for fn in (lambda: weekly_karne(state, cfg, tg, rows), lambda: daily_summary(state, cfg, rows, tg),
-                   lambda: check_alarms(state, rows, tg)):
+                   lambda: check_alarms(state, rows, tg), lambda: DONCH and DONCH.tick(tg)):
             try:
                 fn()
             except Exception as e:
