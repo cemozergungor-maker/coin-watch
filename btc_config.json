@@ -275,5 +275,14 @@
     "max_per_hour": 10,
     "show_reduce": true,
     "_not": "Hyperliquid trades akisi + cuzdan pozisyonu. Esigi gecen tek emirde: acti/buyuttu/cevirdi/azaltti/kapatti, kaldirac, tasfiye fiyati, hesap degeri. Acilislar balina karnesinde ('hl'). Backtest yok."
+  },
+  "donchian": {
+    "enabled": true,
+    "n": 20,
+    "m": 10,
+    "start_usdt": 130,
+    "cost_side_pct": 0.1,
+    "notify": true,
+    "_not": "Donchian 20/10 sanal portfoy (btc_donchian.py): 10 coin, sadece long, spot, kaldiracsiz. Gunluk UTC kapanistan sonra: kapanis 20 gunluk zirvenin ustunde -> al (degerin 1/10'u), 10 gunluk dibin altinda -> sat. Backtest: docs/PRO_STRATEJI_TESTI.md. /karne donchian ile rapor. Sifirlamak icin state'teki _donchian anahtarini sil."
   }
 }
