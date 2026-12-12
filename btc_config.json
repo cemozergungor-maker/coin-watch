@@ -296,5 +296,17 @@
     "max_bars": 30,
     "notify": true,
     "_not": "CHoCH 4h sanal hesap (btc_choch.py): 10 coin, 4h yapi kirilimi, EMA200 yonunde, long+short, stop son salinim, hedef 2R, en fazla 30 mum. Backtestte secim kuralini gecmedi (kil payi aday, docs/PRICE_ACTION_TESTI.md); kullanici istegiyle ileri test. /karne choch ile rapor. Sifirlamak icin state'teki _choch anahtarini sil."
+  },
+  "insidebar": {
+    "enabled": true,
+    "start_usdt": 130,
+    "risk_pct": 1.0,
+    "max_leverage": 3,
+    "max_open": 10,
+    "cost_pct": 0.14,
+    "target_r": 2.0,
+    "max_bars": 30,
+    "notify": true,
+    "_not": "Ic mum 4h sanal hesap (btc_choch.py, rule E): 10 coin, ic mumdan sonra ana mum kirilimi, EMA200 yonunde, long+short, stop ana mumun karsi ucu, hedef 2R, en fazla 30 mum. Backtestte kil payi gecmedi (t 1.8, docs/PRICE_ACTION_TESTI.md); kullanici istegiyle ileri test. /karne icmum ile rapor. Sifirlamak icin state'teki _insidebar anahtarini sil."
   }
 }

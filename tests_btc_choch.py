@@ -44,10 +44,16 @@ def test_signals_match_backtest():
         B["atr"] = pa.atr(B["h"], B["l"], B["c"])
         B["sw"] = pa.swings(B["h"], B["l"])
         assert pa.signals(B, "D") == C.choch_signals(B["h"], B["l"], B["c"]), sym
+        assert pa.signals(B, "E") == C.inside_signals(B["h"], B["l"], B["c"]), sym
 
 
 def test_replay_matches_backtest_trades():
     """Son 600 mumu mum mum canlı gibi oynat; açılan/kapanan işlemler backtest simülasyonuyla aynı olmalı."""
+    for rule in ("D", "E"):
+        _replay(rule)
+
+
+def _replay(rule):
     pa = load_bt()
     if not pa:
         return
@@ -57,7 +63,7 @@ def test_replay_matches_backtest_trades():
     B["sw"] = pa.swings(B["h"], B["l"])
     N = len(B["c"])
     start = N - 600
-    bt = [s for s in pa.signals(B, "D") if s[0] >= start]
+    bt = [s for s in pa.signals(B, rule) if s[0] >= start]
     trades_bt = pa.simulate(B, bt, 4, True)
     # backtest EMA'sı 2020'den; canlı 1000 mumla → aynı olsun diye pencereyi 1000 mum değil tüm geçmiş veriyoruz
     bars = [dict(t=int(B["t"][i]), o=B["o"][i], h=B["h"][i], l=B["l"][i], c=B["c"][i]) for i in range(N)]
@@ -67,12 +73,14 @@ def test_replay_matches_backtest_trades():
         n = cur["n"]
         return bars[:n] + [dict(bars[n], h=bars[n]["o"], l=bars[n]["o"], c=bars[n]["o"])]   # son: yeni açılan mum
     st, tg = {}, TG()
-    ch = C.Choch(cfg(start_usdt=1_000_000, risk_pct=0.01, max_leverage=100), st, fetch=fetch)
+    c = cfg(start_usdt=1_000_000, risk_pct=0.01, max_leverage=100)
+    c["insidebar"] = dict(c["choch"])
+    ch = C.Choch(c, st, fetch=fetch, rule=rule)
     ch.fetch = fetch
     for n in range(start + 1, N - 1):
         cur["n"] = n
         ch.tick(tg, now=(B["t"][n] + 60_000) / 1000)
-    live = st["_choch"]["hist"]
+    live = st[C.RULES[rule]["state"]]["hist"]
     k = min(len(live), len(trades_bt)) - 1        # sondaki açık işlem hariç
     assert k >= 5, (len(live), len(trades_bt))
     for a, b in zip(live[:k], trades_bt[:k]):
@@ -98,9 +106,19 @@ def test_stop_first_and_timeout():
     assert st["_choch"]["hist"][-1]["why"].startswith("süre doldu")
 
 
+def test_separate_accounts():
+    st = {}
+    c = cfg()
+    c["insidebar"] = dict(c["choch"])
+    a, b = C.Choch(c, st, fetch=lambda s: None), C.Choch(c, st, fetch=lambda s: None, rule="E")
+    assert a.s is not b.s and "_choch" in st and "_insidebar" in st
+    assert a.key("BTCUSDT") != b.key("BTCUSDT") and "İç mum" in b.text({})
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
             fn()
             print("OK", name)
     print("Hepsi geçti.")
+
