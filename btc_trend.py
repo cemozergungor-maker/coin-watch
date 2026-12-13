@@ -42,10 +42,13 @@ import btc_hyperliquid
 import btc_paper
 import btc_donchian
 import btc_choch
+import btc_smc
 
 MARKET = None   # btc_market.Market (main'de kurulur; gün sonu özeti kullanır)
 INSIDE = None   # btc_choch.Choch(rule='E') — iç mum 4h sanal hesap (ileri test)
 CHOCH = None    # btc_choch.Choch — CHoCH 4h sanal hesap (ileri test)
+OBFVG = None    # btc_smc.Smc — OB+FVG 4h sanal hesap (ileri test)
+QML = None      # btc_smc.Smc(rule='QML') — QML 4h sanal hesap (ileri test)
 DONCH = None    # btc_donchian.Donchian — Donchian 20/10 sanal portföy (ileri test)
 PAPER = None    # btc_paper.Paper — sanal hesap (main'de kurulur; sinyal olaylarını işler)
 
@@ -841,6 +844,9 @@ def daily_text(state, cfg, rows, day):
         lines.append(CHOCH.summary_line(prices_of(rows)))
     if INSIDE:
         lines.append(INSIDE.summary_line(prices_of(rows)))
+    for acct in (OBFVG, QML):
+        if acct:
+            lines.append(acct.summary_line(prices_of(rows)))
     if MARKET:
         try:
             ctx = MARKET.context_lines()
@@ -970,6 +976,10 @@ def handle_commands(tg, state, cfg, rows, shared, whale=None, hl=None):
         elif c == "/karne":
             if len(parts) > 1 and parts[1].lower() in ("icmum", "içmum", "insidebar"):
                 tg.send(INSIDE.text(prices_of(rows)) if INSIDE else "İç mum sanal hesap kapalı (btc_config.json → insidebar.enabled).")
+            elif len(parts) > 1 and parts[1].lower() in ("obfvg", "ob"):
+                tg.send(OBFVG.text(prices_of(rows)) if OBFVG else "OB+FVG sanal hesap kapalı (btc_config.json → obfvg.enabled).")
+            elif len(parts) > 1 and parts[1].lower() == "qml":
+                tg.send(QML.text(prices_of(rows)) if QML else "QML sanal hesap kapalı (btc_config.json → qml.enabled).")
             elif len(parts) > 1 and parts[1].lower() == "choch":
                 tg.send(CHOCH.text(prices_of(rows)) if CHOCH else "CHoCH sanal hesap kapalı (btc_config.json → choch.enabled).")
             elif len(parts) > 1 and parts[1].lower() == "donchian":
@@ -1029,7 +1039,7 @@ def main():
     force = (os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
              and os.getenv("AUTO_RELAUNCH", "false") != "true") or once
     state = load_state()
-    global MARKET, PAPER, DONCH, CHOCH, INSIDE
+    global MARKET, PAPER, DONCH, CHOCH, INSIDE, OBFVG, QML
     if cfg.get("market", {}).get("enabled"):
         MARKET = btc_market.Market(cfg)
     if cfg.get("paper", {}).get("enabled"):
@@ -1040,6 +1050,10 @@ def main():
         CHOCH = btc_choch.Choch(cfg, state)
     if cfg.get("insidebar", {}).get("enabled"):
         INSIDE = btc_choch.Choch(cfg, state, rule="E")
+    if cfg.get("obfvg", {}).get("enabled"):
+        OBFVG = btc_smc.Smc(cfg, state, rule="OBFVG")
+    if cfg.get("qml", {}).get("enabled"):
+        QML = btc_smc.Smc(cfg, state, rule="QML")
     hl = None
     if cfg.get("hyperliquid", {}).get("enabled") and not once:
         hl = btc_hyperliquid.HL(cfg)
@@ -1067,7 +1081,8 @@ def main():
             log.exception("durum mesajı hata: %s", e)
         for fn in (lambda: weekly_karne(state, cfg, tg, rows), lambda: daily_summary(state, cfg, rows, tg),
                    lambda: check_alarms(state, rows, tg), lambda: DONCH and DONCH.tick(tg),
-                   lambda: CHOCH and CHOCH.tick(tg), lambda: INSIDE and INSIDE.tick(tg)):
+                   lambda: CHOCH and CHOCH.tick(tg), lambda: INSIDE and INSIDE.tick(tg),
+                   lambda: OBFVG and OBFVG.tick(tg), lambda: QML and QML.tick(tg)):
             try:
                 fn()
             except Exception as e:

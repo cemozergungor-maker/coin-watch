@@ -155,14 +155,10 @@ class Choch:
             if key in self.s["pos"]:
                 continue
             self.s["meta"].pop(key, None)
-            j = len(c) - 1
-            sig = [s for s in self.sig_fn(h, l, c) if s[0] == j]
+            sig = self._signal(o, h, l, c)
             if not sig:
                 continue
-            _, d, stop = sig[0]
-            e200 = ema(c, 200)
-            if (c[j] - e200[j]) * d <= 0:
-                continue
+            d, stop = sig
             E = px_now
             risk = (E - stop) * d
             if risk <= 0 or risk / E < 0.001:
@@ -177,6 +173,18 @@ class Choch:
                 did = True
         self.s["bar"] = bar
         return did
+
+    def _signal(self, o, h, l, c):
+        """Son kapanmış mumda sinyal varsa (yön, stop); yoksa None."""
+        j = len(c) - 1
+        sig = [s for s in self.sig_fn(h, l, c) if s[0] == j]
+        if not sig:
+            return None
+        _, d, stop = sig[0]
+        e200 = ema(c, 200)
+        if (c[j] - e200[j]) * d <= 0:
+            return None
+        return d, stop
 
     def _manage(self, key, m, t, o, h, l, c, tg):
         d, stop, T = m["side"], m["stop"], m["target"]
@@ -208,7 +216,8 @@ class Choch:
         body = self.acct.text(prices)
         body = body.replace("🧾 <b>Sanal hesap</b>", f"{self.icon} <b>{self.tag} sanal hesap</b>", 1)
         lines = [x for x in body.split("\n") if not x.startswith("<i>Kurallar")]
-        lines.append(f"<i>Kural: {self.rule_txt}, EMA200 yönünde, hedef 2R, en fazla 5 gün. İşlem başı %1 risk, ≤3x, "
+        lines.append(f"<i>Kural: {self.rule_txt}, {RULES[self.rule].get('filt', 'EMA200 yönünde')}, hedef 2R, en fazla 5 gün. "
+                     "İşlem başı %1 risk, ≤3x, "
                      "%0.14 maliyet, funding hariç.</i>")
         lines.append(self.warn)
         return "\n".join(lines)
