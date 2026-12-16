@@ -348,7 +348,7 @@ class Whale:
     def score(self, state):
         lg = state.get("_whale_log") or []
         now = time.time()
-        lg[:] = [e for e in lg if now - e["t"] <= 30 * 86400]
+        lg[:] = [e for e in lg if now - e["t"] <= LOG_DAYS * 86400]
         due = [e for e in lg if ("r1" not in e and now - e["t"] >= 3600) or ("r4" not in e and now - e["t"] >= 4 * 3600)]
         if not due:
             return
@@ -372,13 +372,18 @@ class Whale:
                     e[key] = r if age <= h * 3600 + 1800 else None    # cok gec olculduyse sayma
 
 
+# Karne son 7 gunu gosterir. Eski 3000 kayit siniri gunde ~1600 bildirimle sadece ~2 gun tutuyordu.
+LOG_DAYS = 8
+LOG_MAX = 25000
+
+
 def note(state, kind, sym, side, px):
     """Karne icin bildirim kaydi."""
     if state is None or not px:
         return
     lg = state.setdefault("_whale_log", [])
     lg.append({"t": time.time(), "k": kind, "s": sym, "d": side, "p": px})
-    del lg[:-3000]
+    del lg[:-LOG_MAX]   # sadece guvenlik siniri; asil budama score() icinde LOG_DAYS ile
 
 
 def karne_lines(state, days=7):
