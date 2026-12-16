@@ -103,6 +103,9 @@ class Donchian:
         self.s["eq"] = (self.s["eq"] + [[today, round(eq, 4)]])[-400:]
         self.s["day"] = today
         self.s["last_px"] = last
+        # bir sonraki kapanış için tetik seviyeleri: AL = son n kapanışın en yükseği, ÇIK = son m kapanışın en düşüğü
+        self.s["lv"] = {sym: [max(x["c"] for x in k[-self.n:]), min(x["c"] for x in k[-self.m:])]
+                        for sym, k in data.items()}
         if msgs and self.notify and tg:
             tg.send("📐 <b>Donchian sanal portföy</b>\n" + "\n".join(msgs) +
                     f"\nDeğer <b>{eq:.2f}</b> USDT ({(eq - self.s['start']) / self.s['start'] * 100:+.1f}%) · "
@@ -148,6 +151,21 @@ class Donchian:
                              f"({(px / p['px'] - 1) * 100:+.1f}%, {p['qty'] * px - p['cost']:+.2f} USDT)")
         else:
             lines.append("Açık pozisyon yok (hepsi nakitte).")
+        lv = s.get("lv")
+        if lv:
+            lines.append(f"Sonraki günlük kapanış için seviyeler ({s.get('day', '—')} kapanışından):")
+            for sym in self.coins:
+                if sym not in lv:
+                    continue
+                al, cik = lv[sym]
+                px = prices.get(sym)
+                name = sym.replace("USDT", "")
+                if sym in s["pos"]:
+                    far = f" (fiyat {(px / cik - 1) * 100:+.1f}% üstünde)" if px else ""
+                    lines.append(f"• {name}: pozisyonda · ÇIK kapanış &lt; {cik:,.6g}{far}")
+                else:
+                    far = f" (fiyat {(px / al - 1) * 100:+.1f}%)" if px else ""
+                    lines.append(f"• {name}: AL kapanış &gt; {al:,.6g}{far}")
         lines.append(f"<i>Kural: kapanış {self.n} günlük zirvenin üstünde → al (değerin 1/10'u), {self.m} günlük dibin "
                      f"altında → sat. Günlük kapanıştan dolum, taraf başı %{self.cost * 100:g} maliyet. Backtest (2024–26): "
                      f"yıllık %+17, düşüş %29, zararla bitme olasılığı ~%21. Sahte paradır, yatırım tavsiyesi değildir.</i>")
