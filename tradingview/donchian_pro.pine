@@ -1,6 +1,6 @@
 //@version=6
 // Donchian Pro: test edilen Donchian 20/10 (sadece long) sinyali + otomatik
-// trend çizgileri + giriş/SL/TP kutusu + bilgi tablosu. Tek indikatör
+// trend çizgileri + giriş/SL/TP kutusu + oynaklığa göre pay + bilgi tablosu. Tek indikatör
 // (ücretsiz plan 2 indikatör sınırı). Test edilen kural günlük (1D) mumda;
 // TP seviyeleri ve trend çizgisi kırılımları test edilmedi, görsel yardımdır.
 // Bilgi amaçlıdır, yatırım tavsiyesi değildir.
@@ -19,6 +19,11 @@ rr1     = input.float(1.0, "TP1 (R)", minval = 0.1, step = 0.5, group = G2)
 rr2     = input.float(2.0, "TP2 (R)", minval = 0.1, step = 0.5, group = G2)
 rr3     = input.float(3.0, "TP3 (R)", minval = 0.1, step = 0.5, group = G2)
 
+G5 = "Oynaklığa göre büyüklük (test edilen, 17 Aralık 2026)"
+volTgt = input.float(60, "Hedef yıllık oynaklık (%)", minval = 1, group = G5)
+volWin = input.int(30, "Oynaklık penceresi (mum)", minval = 5, group = G5)
+acct   = input.float(130, "Hesap (USDT)", minval = 1, group = G5)
+
 G3 = "Otomatik trend çizgileri (görsel, test edilmedi)"
 showTL = input.bool(true, "Trend çizgilerini göster", group = G3)
 pLen   = input.int(10, "Pivot uzunluğu (sağ/sol mum)", minval = 2, group = G3)
@@ -33,6 +38,9 @@ cTxt  = color.white
 // ---------- Donchian sinyali ----------
 hi = ta.highest(close, n)[1]
 lo = ta.lowest(close, m)[1]
+// pay = 1/10 × min(1, hedef / yıllık oynaklık); canlı bot (btc_donchian.vol_scale) ile aynı
+sd = ta.stdev(math.log(close / close[1]), volWin, false) * math.sqrt(365)
+sc = na(sd) or sd <= 0 ? 1.0 : math.min(1.0, volTgt / 100 / sd)
 
 var bool  inPos   = false
 var float entry   = na
@@ -47,6 +55,7 @@ var box   tpBox   = na
 var line  tp1Ln   = na
 var line  tp3Ln   = na
 var label infoLb  = na
+var float entSc   = na
 
 buy  = not inPos and close > hi and barstate.isconfirmed
 sell = inPos and close < lo and barstate.isconfirmed
@@ -57,6 +66,7 @@ if buy
     sl0    := lo
     risk   := close - lo
     entBar := bar_index
+    entSc  := sc
     hit1   := false
     hit2   := false
     hit3   := false
@@ -74,7 +84,8 @@ if buy
              "\nSL " + str.tostring(sl0, format.mintick) + " (" + str.tostring((sl0 / entry - 1) * 100, "#.##") + "%)" +
              "\nTP1 " + str.tostring(entry + rr1 * risk, format.mintick) +
              "  TP2 " + str.tostring(entry + rr2 * risk, format.mintick) +
-             "  TP3 " + str.tostring(entry + rr3 * risk, format.mintick),
+             "  TP3 " + str.tostring(entry + rr3 * risk, format.mintick) +
+             "\nPAY %" + str.tostring(sc * 10, "#.#") + " (" + str.tostring(acct / 10 * sc, "#.##") + " USDT)",
              style = label.style_label_down, color = color.new(#1e222d, 10), textcolor = cTxt, size = size.small)
 
 // Açık pozisyon kutularını sağa uzat, TP dokunuşlarını işaretle
@@ -172,7 +183,7 @@ if tlBreakDn
     label.new(bar_index, high, "Trend kırılımı ↓", style = label.style_label_down, color = color.new(cDn, 40), textcolor = cTxt, size = size.tiny)
 
 // ---------- Bilgi tablosu ----------
-var table tbl = table.new(position.top_right, 2, 7, bgcolor = color.new(#1e222d, 10), border_width = 1)
+var table tbl = table.new(position.top_right, 2, 8, bgcolor = color.new(#1e222d, 10), border_width = 1)
 fmtPct(x) => (x >= 0 ? "+" : "") + str.tostring(x, "#.##") + "%"
 if showTbl and barstate.islast
     table.cell(tbl, 0, 0, "Donchian " + str.tostring(n) + "/" + str.tostring(m), text_color = cTxt, text_size = size.small)
@@ -186,11 +197,15 @@ if showTbl and barstate.islast
     table.cell(tbl, 0, 4, "Açık K/Z", text_color = cTxt, text_size = size.small)
     table.cell(tbl, 1, 4, inPos ? fmtPct((close / entry - 1) * 100) + " / " + str.tostring((close - entry) / risk, "#.##") + "R" : "-",
          text_color = inPos and close >= entry ? cUp : cDn, text_size = size.small)
+    pSc = inPos ? entSc : sc
+    table.cell(tbl, 0, 6, inPos ? "Alınan pay" : "AL olursa pay", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 6, "%" + str.tostring(pSc * 10, "#.#") + " · " + str.tostring(acct / 10 * pSc, "#.##") + " USDT (oyn. %" +
+         str.tostring(sd * 100, "#") + ")", text_color = pSc < 1 ? color.orange : cTxt, text_size = size.small)
     table.cell(tbl, 0, 5, "Zaman dilimi", text_color = cTxt, text_size = size.small)
     table.cell(tbl, 1, 5, (timeframe.isdaily and timeframe.multiplier == 1) ? "1D (test edilen)" : timeframe.period + " - TEST EDİLMEDİ",
          text_color = (timeframe.isdaily and timeframe.multiplier == 1) ? cUp : color.orange, text_size = size.small)
-    table.cell(tbl, 0, 6, "Bilgi amaçlıdır", text_color = color.gray, text_size = size.tiny)
-    table.cell(tbl, 1, 6, "yatırım tavsiyesi değildir", text_color = color.gray, text_size = size.tiny)
+    table.cell(tbl, 0, 7, "Bilgi amaçlıdır", text_color = color.gray, text_size = size.tiny)
+    table.cell(tbl, 1, 7, "yatırım tavsiyesi değildir", text_color = color.gray, text_size = size.tiny)
 
 // ---------- Alarmlar ----------
 alertcondition(buy, "Donchian AL", "Donchian AL: {{ticker}} kapanış {{close}}")
