@@ -1,0 +1,199 @@
+//@version=6
+// Donchian Pro: test edilen Donchian 20/10 (sadece long) sinyali + otomatik
+// trend çizgileri + giriş/SL/TP kutusu + bilgi tablosu. Tek indikatör
+// (ücretsiz plan 2 indikatör sınırı). Test edilen kural günlük (1D) mumda;
+// TP seviyeleri ve trend çizgisi kırılımları test edilmedi, görsel yardımdır.
+// Bilgi amaçlıdır, yatırım tavsiyesi değildir.
+indicator("Donchian Pro: AL-CIK + Trend + SL/TP", "Donchian Pro", overlay = true,
+     max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
+
+// ---------- Ayarlar ----------
+G1 = "Donchian (test edilen kural)"
+n      = input.int(20, "AL: önceki N mumun en yüksek kapanışı", minval = 2, group = G1)
+m      = input.int(10, "ÇIK: önceki M mumun en düşük kapanışı", minval = 2, group = G1)
+showCh = input.bool(true, "Kanal çizgilerini göster", group = G1)
+
+G2 = "Giriş / SL / TP (görsel, test edilmedi)"
+showPos = input.bool(true, "Pozisyon kutusunu göster", group = G2)
+rr1     = input.float(1.0, "TP1 (R)", minval = 0.1, step = 0.5, group = G2)
+rr2     = input.float(2.0, "TP2 (R)", minval = 0.1, step = 0.5, group = G2)
+rr3     = input.float(3.0, "TP3 (R)", minval = 0.1, step = 0.5, group = G2)
+
+G3 = "Otomatik trend çizgileri (görsel, test edilmedi)"
+showTL = input.bool(true, "Trend çizgilerini göster", group = G3)
+pLen   = input.int(10, "Pivot uzunluğu (sağ/sol mum)", minval = 2, group = G3)
+
+G4 = "Bilgi tablosu"
+showTbl = input.bool(true, "Tabloyu göster", group = G4)
+
+cUp   = color.new(#26a69a, 0)
+cDn   = color.new(#ef5350, 0)
+cTxt  = color.white
+
+// ---------- Donchian sinyali ----------
+hi = ta.highest(close, n)[1]
+lo = ta.lowest(close, m)[1]
+
+var bool  inPos   = false
+var float entry   = na
+var float sl0     = na
+var float risk    = na
+var int   entBar  = na
+var bool  hit1    = false
+var bool  hit2    = false
+var bool  hit3    = false
+var box   slBox   = na
+var box   tpBox   = na
+var line  tp1Ln   = na
+var line  tp3Ln   = na
+var label infoLb  = na
+
+buy  = not inPos and close > hi and barstate.isconfirmed
+sell = inPos and close < lo and barstate.isconfirmed
+
+if buy
+    inPos  := true
+    entry  := close
+    sl0    := lo
+    risk   := close - lo
+    entBar := bar_index
+    hit1   := false
+    hit2   := false
+    hit3   := false
+    if showPos
+        slBox := box.new(bar_index, entry, bar_index + 1, sl0, border_color = color.new(cDn, 30),
+             bgcolor = color.new(cDn, 85))
+        tpBox := box.new(bar_index, entry + rr2 * risk, bar_index + 1, entry, border_color = color.new(cUp, 30),
+             bgcolor = color.new(cUp, 85))
+        tp1Ln := line.new(bar_index, entry + rr1 * risk, bar_index + 1, entry + rr1 * risk,
+             color = color.new(cUp, 20), style = line.style_dotted)
+        tp3Ln := line.new(bar_index, entry + rr3 * risk, bar_index + 1, entry + rr3 * risk,
+             color = color.new(cUp, 20), style = line.style_dotted)
+        infoLb := label.new(bar_index, entry + rr3 * risk,
+             "GİRİŞ " + str.tostring(entry, format.mintick) +
+             "\nSL " + str.tostring(sl0, format.mintick) + " (" + str.tostring((sl0 / entry - 1) * 100, "#.##") + "%)" +
+             "\nTP1 " + str.tostring(entry + rr1 * risk, format.mintick) +
+             "  TP2 " + str.tostring(entry + rr2 * risk, format.mintick) +
+             "  TP3 " + str.tostring(entry + rr3 * risk, format.mintick),
+             style = label.style_label_down, color = color.new(#1e222d, 10), textcolor = cTxt, size = size.small)
+
+// Açık pozisyon kutularını sağa uzat, TP dokunuşlarını işaretle
+if inPos and not buy and showPos
+    box.set_right(slBox, bar_index)
+    box.set_right(tpBox, bar_index)
+    line.set_x2(tp1Ln, bar_index)
+    line.set_x2(tp3Ln, bar_index)
+    if not hit1 and high >= entry + rr1 * risk
+        hit1 := true
+        label.new(bar_index, high, "TP1", style = label.style_label_down, color = color.new(cUp, 30), textcolor = cTxt, size = size.tiny)
+    if not hit2 and high >= entry + rr2 * risk
+        hit2 := true
+        label.new(bar_index, high, "TP2", style = label.style_label_down, color = color.new(cUp, 30), textcolor = cTxt, size = size.tiny)
+    if not hit3 and high >= entry + rr3 * risk
+        hit3 := true
+        label.new(bar_index, high, "TP3", style = label.style_label_down, color = color.new(cUp, 30), textcolor = cTxt, size = size.tiny)
+
+if sell
+    inPos := false
+    pct  = (close / entry - 1) * 100
+    rMul = (close - entry) / risk
+    label.new(bar_index, high, "ÇIK " + (pct >= 0 ? "+" : "") + str.tostring(pct, "#.##") + "% / " +
+         str.tostring(rMul, "#.##") + "R", style = label.style_label_down,
+         color = pct >= 0 ? color.new(cUp, 10) : color.new(cDn, 10), textcolor = cTxt, size = size.small)
+
+plot(showCh ? hi : na, "AL seviyesi (N en yüksek kapanış)", color = color.new(cUp, 40), linewidth = 1)
+plot(showCh ? lo : na, "ÇIK seviyesi (M en düşük kapanış)", color = color.new(cDn, 40), linewidth = 1)
+plot(inPos ? lo : na, "İz süren ÇIK", color = cDn, linewidth = 2, style = plot.style_linebr)
+bgcolor(inPos ? color.new(cUp, 93) : na, title = "Pozisyonda")
+plotshape(buy, "AL", shape.labelup, location.belowbar, cUp, text = "AL", textcolor = cTxt, size = size.small)
+
+// ---------- Otomatik trend çizgileri ----------
+ph = ta.pivothigh(high, pLen, pLen)
+pl = ta.pivotlow(low, pLen, pLen)
+
+var float hP1 = na  // son pivot tepe
+var int   hB1 = na
+var float hP2 = na  // önceki pivot tepe
+var int   hB2 = na
+var float lP1 = na
+var int   lB1 = na
+var float lP2 = na
+var int   lB2 = na
+var line  resLn = na
+var line  supLn = na
+var float resSlope = na
+var float supSlope = na
+var bool  resLive = false
+var bool  supLive = false
+
+if not na(ph)
+    hP2 := hP1
+    hB2 := hB1
+    hP1 := ph
+    hB1 := bar_index - pLen
+    // alçalan tepeler -> direnç çizgisi
+    if showTL and not na(hP2) and hP1 < hP2
+        if resLive
+            line.delete(resLn)
+        resSlope := (hP1 - hP2) / (hB1 - hB2)
+        resLn := line.new(hB2, hP2, hB1, hP1, color = cDn, width = 2, extend = extend.right)
+        resLive := true
+
+if not na(pl)
+    lP2 := lP1
+    lB2 := lB1
+    lP1 := pl
+    lB1 := bar_index - pLen
+    // yükselen dipler -> destek çizgisi
+    if showTL and not na(lP2) and lP1 > lP2
+        if supLive
+            line.delete(supLn)
+        supSlope := (lP1 - lP2) / (lB1 - lB2)
+        supLn := line.new(lB2, lP2, lB1, lP1, color = cUp, width = 2, extend = extend.right)
+        supLive := true
+
+resVal = resLive ? hP1 + resSlope * (bar_index - hB1) : na
+supVal = supLive ? lP1 + supSlope * (bar_index - lB1) : na
+tlBreakUp = resLive and barstate.isconfirmed and close > resVal and close[1] <= resVal - resSlope
+tlBreakDn = supLive and barstate.isconfirmed and close < supVal and close[1] >= supVal - supSlope
+
+if tlBreakUp
+    line.set_extend(resLn, extend.none)
+    line.set_xy2(resLn, bar_index, resVal)
+    line.set_style(resLn, line.style_dashed)
+    resLive := false
+    label.new(bar_index, low, "Trend kırılımı ↑", style = label.style_label_up, color = color.new(cUp, 40), textcolor = cTxt, size = size.tiny)
+
+if tlBreakDn
+    line.set_extend(supLn, extend.none)
+    line.set_xy2(supLn, bar_index, supVal)
+    line.set_style(supLn, line.style_dashed)
+    supLive := false
+    label.new(bar_index, high, "Trend kırılımı ↓", style = label.style_label_down, color = color.new(cDn, 40), textcolor = cTxt, size = size.tiny)
+
+// ---------- Bilgi tablosu ----------
+var table tbl = table.new(position.top_right, 2, 7, bgcolor = color.new(#1e222d, 10), border_width = 1)
+fmtPct(x) => (x >= 0 ? "+" : "") + str.tostring(x, "#.##") + "%"
+if showTbl and barstate.islast
+    table.cell(tbl, 0, 0, "Donchian " + str.tostring(n) + "/" + str.tostring(m), text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 0, inPos ? "POZİSYONDA" : "BEKLE", text_color = inPos ? cUp : color.gray, text_size = size.small)
+    table.cell(tbl, 0, 1, "AL kapanış >", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 1, str.tostring(hi, format.mintick) + " (" + fmtPct((hi / close - 1) * 100) + ")", text_color = cUp, text_size = size.small)
+    table.cell(tbl, 0, 2, "ÇIK kapanış <", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 2, str.tostring(lo, format.mintick) + " (" + fmtPct((lo / close - 1) * 100) + ")", text_color = cDn, text_size = size.small)
+    table.cell(tbl, 0, 3, "Giriş", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 3, inPos ? str.tostring(entry, format.mintick) : "-", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 0, 4, "Açık K/Z", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 4, inPos ? fmtPct((close / entry - 1) * 100) + " / " + str.tostring((close - entry) / risk, "#.##") + "R" : "-",
+         text_color = inPos and close >= entry ? cUp : cDn, text_size = size.small)
+    table.cell(tbl, 0, 5, "Zaman dilimi", text_color = cTxt, text_size = size.small)
+    table.cell(tbl, 1, 5, (timeframe.isdaily and timeframe.multiplier == 1) ? "1D (test edilen)" : timeframe.period + " - TEST EDİLMEDİ",
+         text_color = (timeframe.isdaily and timeframe.multiplier == 1) ? cUp : color.orange, text_size = size.small)
+    table.cell(tbl, 0, 6, "Bilgi amaçlıdır", text_color = color.gray, text_size = size.tiny)
+    table.cell(tbl, 1, 6, "yatırım tavsiyesi değildir", text_color = color.gray, text_size = size.tiny)
+
+// ---------- Alarmlar ----------
+alertcondition(buy, "Donchian AL", "Donchian AL: {{ticker}} kapanış {{close}}")
+alertcondition(sell, "Donchian CIK", "Donchian ÇIK: {{ticker}} kapanış {{close}}")
+alertcondition(tlBreakUp, "Trend kirilimi yukari", "Direnç trend çizgisi kırıldı: {{ticker}} {{close}}")
+alertcondition(tlBreakDn, "Trend kirilimi asagi", "Destek trend çizgisi kırıldı: {{ticker}} {{close}}")
