@@ -19,12 +19,12 @@ def bars(closes, start_day):
     return [dict(t=(start_day + i) * DAY * 1000, o=c, h=c, l=c, c=c, v=1, tb=0.5) for i, c in enumerate(closes)]
 
 
-def make(series, n_days, coins=("AAAUSDT", "BBBUSDT")):
+def make(series, n_days, coins=("AAAUSDT", "BBBUSDT"), vol=0):
     """series: coin -> kapanış listesi. n_days: 'bugün'e kadar kaç gün kapandı. Ayrıca bitmemiş bugünün mumu eklenir."""
     def fetch(sym):
         cl = series[sym][:n_days + 1]          # son eleman: henüz kapanmamış bugün
         return bars(cl, T0 // DAY - n_days)
-    cfg = {"symbols": list(coins), "account_usdt": 100, "donchian": {"cost_side_pct": 0.1}}
+    cfg = {"symbols": list(coins), "account_usdt": 100, "donchian": {"cost_side_pct": 0.1, "vol_target_pct": vol}}
     return cfg, fetch
 
 
@@ -72,6 +72,39 @@ def test_only_closed_bars_and_missing_data():
     d = D.Donchian(cfg, st2, fetch=lambda s: None)
     assert not d.tick(tg, now=T0 + 300) and "day" not in st2["_donchian"]
     assert not d.tick(tg, now=T0 + 400)          # 10 dk dolmadan tekrar denemez
+
+
+def test_vol_scale_matches_backtest():
+    import numpy as np
+    import btc_donchian_plus_backtest as dp
+    rng = np.random.default_rng(1)
+    c = 100 * np.exp(np.cumsum(rng.normal(0, 0.05, 80)))      # ~%95 yıllık oynaklık
+    bt = dp.vol_scale(c[None, :])[0, -1]
+    live = D.vol_scale(list(c), 0.60, 30)
+    assert abs(bt - live) < 1e-12 and 0.4 < live < 0.9, (bt, live)
+    assert D.vol_scale([10.0] * 40, 0.6) == 1.0 and D.vol_scale([10.0] * 5, 0.6) == 1.0
+    assert D.vol_scale(list(c), 0) == 1.0
+
+
+def test_buy_size_scaled_by_vol():
+    import random
+    random.seed(3)
+    up = [10.0]
+    for _ in range(29):
+        up.append(up[-1] * (1 + random.choice((-0.06, 0.06))))
+    up = [min(x, 10.5) for x in up] + [20] * 10                   # oynak seyir, 30. günde kırılım
+    series = {"AAAUSDT": up, "BBBUSDT": [10] * 45}
+    st, tg = {}, TG()
+    cfg, fetch = make(series, 35, vol=60)
+    d = D.Donchian(cfg, st, fetch=fetch)
+    assert d.tick(tg, now=T0 + 300)
+    closed = up[:35]
+    sc = D.vol_scale(closed, 0.6, 30)
+    p = st["_donchian"]["pos"]["AAAUSDT"]
+    assert sc < 1 and abs(p["cost"] - 50 * sc) < 1e-9, (sc, p)
+    assert "oynaklık payı" in tg.msgs[-1]
+    assert len(st["_donchian"]["lv"]["AAAUSDT"]) == 3
+    assert "pay %" in d.text({})
 
 
 def test_matches_backtest_state_machine():

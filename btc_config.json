@@ -283,7 +283,9 @@
     "start_usdt": 130,
     "cost_side_pct": 0.1,
     "notify": true,
-    "_not": "Donchian 20/10 sanal portfoy (btc_donchian.py): 10 coin, sadece long, spot, kaldiracsiz. Gunluk UTC kapanistan sonra: kapanis 20 gunluk zirvenin ustunde -> al (degerin 1/10'u), 10 gunluk dibin altinda -> sat. Backtest: docs/PRO_STRATEJI_TESTI.md. /karne donchian ile rapor. Sifirlamak icin state'teki _donchian anahtarini sil."
+    "vol_target_pct": 60,
+    "vol_window": 30,
+    "_not": "Donchian 20/10 sanal portfoy (btc_donchian.py): 10 coin, sadece long, spot, kaldiracsiz. Gunluk UTC kapanistan sonra: kapanis 20 gunluk zirvenin ustunde -> al (degerin 1/10'u x min(1, vol_target_pct / 30 gunluk yillik oynaklik); 0 = eski esit agirlik), 10 gunluk dibin altinda -> sat. Backtest: docs/PRO_STRATEJI_TESTI.md, docs/DONCHIAN_PLUS_TESTI.md. /karne donchian ile rapor. Sifirlamak icin state'teki _donchian anahtarini sil."
   },
   "choch": {
     "enabled": true,
