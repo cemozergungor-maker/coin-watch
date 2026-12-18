@@ -16,11 +16,19 @@ def validate(raw,stamp):
     return dict(symbol=s,t=int(t),direction=direction,entry=entry,tp=tp,sl=sl)
 def check(token,chat):
     def read(method,**data):
-        try:
-            result=requests.post('https://api.telegram.org/bot'+token+'/'+method,json=data,allow_redirects=False,timeout=10).json()
-            if result.get('ok'):return result['result']
-        except Exception:pass
-        raise RuntimeError(method+' failed')
+        reason="unknown"
+        for attempt in range(3):
+            try:
+                url='https://api.telegram.org/bot'+token+'/'+method
+                response=requests.get(url,params=data,allow_redirects=False,timeout=(8,20))
+                reason='HTTP '+str(response.status_code)
+                if response.status_code in (400,401,403,404):break
+                if response.status_code==200:
+                    result=response.json()
+                    if result.get('ok'):return result['result']
+            except Exception as ex:reason=type(ex).__name__
+            time.sleep(3)
+        raise RuntimeError(method+' failed: '+reason)
     bot=read('getMe')
     dest=read('getChat',chat_id=chat)
     if dest['type']!='private':
@@ -34,8 +42,8 @@ def main():
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:print('key=av-event-v2-'+e['symbol']+'-'+str(e['t']),file=f)
         with open('reservation.txt','w') as f:f.write('reserved')
         return
-    token=os.environ['TELEGRAM_BOT_TOKEN']
-    chat=os.environ['TELEGRAM_CHAT_ID']
+    token=os.environ['TELEGRAM_BOT_TOKEN'].strip()
+    chat=os.environ['TELEGRAM_CHAT_ID'].strip()
     if not token or not chat:raise RuntimeError('Missing Telegram secrets')
     if sys.argv[1]=='check':
         check(token,chat)
