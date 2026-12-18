@@ -1,0 +1,43 @@
+name: AltVix hourly
+on:
+  schedule:
+    - cron: "3 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: altvix-hourly
+  cancel-in-progress: false
+jobs:
+  signals:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet pandas==2.3.3 numpy==2.3.5 requests==2.32.5
+      - run: python -m unittest discover -s altvix
+      - uses: actions/cache/restore@v4
+        with:
+          path: altvix_state.json
+          key: altvix-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: altvix-v1-
+      - id: scan
+        run: python altvix/run.py scan
+      - name: Reserve new signals before delivery
+        if: github.event_name == 'schedule' && steps.scan.outputs.pending != '0'
+        uses: actions/cache/save@v4
+        with:
+          path: altvix_state.json
+          key: altvix-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: New signals only
+        if: github.event_name == 'schedule' && steps.scan.outputs.pending != '0'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python altvix/run.py send
