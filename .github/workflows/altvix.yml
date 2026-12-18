@@ -1,18 +1,22 @@
 name: AltVix hourly
 on:
-  schedule:
-    - cron: "3 * * * *"
   workflow_dispatch:
+    inputs:
+      signal:
+        description: "Local AltVix payload. Leave empty for a read-only connection check."
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: altvix-hourly
+  group: altvix-${{ inputs.signal || 'check' }}
   cancel-in-progress: false
 jobs:
-  signals:
-    if: github.ref == 'refs/heads/main'
+  relay:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,24 +24,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install --quiet pandas==2.3.3 numpy==2.3.5 requests==2.32.5
-      - run: python -m unittest discover -s altvix
-      - uses: actions/cache/restore@v4
+      - run: python -m pip install --quiet requests==2.32.5
+      - run: python -m unittest discover -s altvix -p 'test_relay.py'
+      - id: event
+        if: inputs.signal != ''
+        env:
+          SIGNAL: ${{ inputs.signal }}
+        run: python altvix/relay.py prepare
+      - id: claimed
+        if: inputs.signal != ''
+        uses: actions/cache/restore@v4
         with:
-          path: altvix_state.json
-          key: altvix-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: altvix-v1-
-      - id: scan
-        run: python altvix/run.py scan
-      - name: Reserve new signals before delivery
-        if: github.event_name == 'schedule' && steps.scan.outputs.pending != '0'
+          lookup-only: true
+          path: reservation.txt
+          key: ${{ steps.event.outputs.key }}
+      - if: inputs.signal != '' && steps.claimed.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: altvix_state.json
-          key: altvix-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: New signals only
-        if: github.event_name == 'schedule' && steps.scan.outputs.pending != '0'
+          path: reservation.txt
+          key: ${{ steps.event.outputs.key }}
+      - name: Check destination or send a fresh unique signal
+        if: inputs.signal == '' || steps.claimed.outputs.cache-hit != 'true'
         env:
+          SIGNAL: ${{ inputs.signal }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python altvix/run.py send
+        run: |
+          if [ -z "$SIGNAL" ]; then
+            python altvix/relay.py check
+          else
+            python altvix/relay.py send
+          fi
